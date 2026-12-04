@@ -369,6 +369,7 @@ class VicWurLanduseConnector(WurConnector):
             put = ((terms['leftover_routed'] + terms['leftover_clip'])
                    * a).sum()
             self.acc('removed', rem)
+            irr.acc('lu_removed', rem)      # the buffer's drop, irrigation's books
             self.acc('to_ring', put)
         af = S['af']
         ca = (r.to_cells(r.area) if r is not None else None)
@@ -429,7 +430,7 @@ class VicWurLanduseConnector(WurConnector):
         rem = z + rem
         put = z + put
         created = put - rem
-        bal = Balance(I_ext=rem + created, Q_out=put,
+        bal = Balance(I_ext=rem + created, Q_out=put, X_in_Q=rem,
                       n_terms=max(self.N * 8, 1), scale=rem.abs() + put.abs(),
                       detail=dict(leftover_removed=rem, to_ring=put,
                                   exact_created=created,

@@ -1,5 +1,19 @@
 # Release notes
 
+## 0.4.10 (2026-12-04)
+
+A water-ledger release. The model physics is unchanged: discharge, evapotranspiration, soil moisture and every other output are bit-identical to 0.4.9 (checked on the Nandgaon `all_wur_nocrop` and `wur_vicwur_irrigation` configurations, one year, every array of the daily series and every output file compared byte for byte).
+
+**Fixes (ledger bookkeeping only)**
+- The leftover that the land-use connector takes out of the irrigation buffer and hands to the river ring was booked as an inflow of the land-use connector, while the irrigation connector's storage change did not record the drop (its balance read the buffer after the removal). The coupled ledger therefore showed an inflow without a sender (2.4 mm/yr at Nandgaon `all_wur_nocrop`). The irrigation connector now books the removal as a storage drop and an exit to the land-use connector (`detail_leftover_to_landuse`), and the land-use connector's inflow is declared as received from it.
+- The local dams' inflow (`detail_local_inflow_double_count`) is a copy of runoff that the router also routes; the release is not written back to the router. It has no sender, and it was counted as an external inflow of the coupled domain. It is now declared as a duplicate and reported separately.
+- Water that the water-use connectors consume (booked as `E_other`) and that the irrigation connector applies again (booked as an input) is now netted as internal in the coupled ledger instead of an external exit plus an external input. The non-renewable connector books its consumption as `E_other`, like the local connector (it was inside `Q_out`).
+
+**Ledger**
+- `Balance` has four optional terms for exchanges inside a module group: `X_out_Q`, `X_in_Q`, `X_in_E` and `X_dup`. The coupled row nets them out of `Q_boundary`, `I_boundary` and the new `E_boundary`, reports `duplicate` and `closure`, and fails when an inflow declared as received has no matching sender. External closure: `P + I_boundary - ET - Q_boundary - E_boundary - dS + duplicate = residual + closure`.
+- Tests: `tests/test_ledger_group_exchange.py` (always run), and `test_g8_group_exchanges_are_internal` in `tests/test_vicwur_connectors_b.py` (needs the VIC-WUR reference runs).
+- The tolerance of the local water-use row now includes the storage of the local dams. The withdrawal from those dams is a difference of two large storages, so its rounding scales with the storage; without it a few rows of a cold-start VIC-WUR run exceeded the tolerance by rounding alone (up to 1.35 times, also in 0.4.9). Test: `tests/test_ledger_wateruse_dam_scale.py`.
+
 ## 0.4.9 (2026-11-20)
 
 A packaging and documentation release. The model code is unchanged from 0.4.8 (only the version string differs), so every result of 0.4.8 holds.

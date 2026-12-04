@@ -420,6 +420,7 @@ class VicWurIrrigationConnector(WurConnector):
         S0 = (st['leftover'] * w).sum((1, 2))
         lo_prev = st['leftover']
         avail = None if self.potential else self._available()
+        self._from_wu = avail is not None
         wof = None if self.potential else self.wofost_water
         if callable(wof):
             # irr_wofost (irr_use.c:531-644), after irr_wateruse
@@ -484,9 +485,19 @@ class VicWurIrrigationConnector(WurConnector):
 
     def put_data(self):
         rec = self.pop('rec')
+        # leftover the land-use connector took out of the buffer after
+        # this day's pass 3 (it hands it to the river ring): the buffer's
+        # real change is the day's own change less that, and the water it
+        # sent is booked as an exit to the land-use connector
+        lu = self.pop('lu_removed')
         if isinstance(rec, float):
-            return
-        app, dS, lo = self.pop('app'), self.pop('dS'), self.pop('lo')
+            if isinstance(lu, float):
+                return
+            z = self.zero()
+            rec, app, dS, lo = z, z, z, z
+        else:
+            app, dS, lo = self.pop('app'), self.pop('dS'), self.pop('lo')
+        dS = dS - lu
         st, v = self.st, self.view
         cv = self._cvday
         exp = {k: self._cell_sum(st[k if k != 'requirement'
@@ -497,10 +508,13 @@ class VicWurIrrigationConnector(WurConnector):
             exp['evap'] = self._ed_cell
         # Ed (no water-use connector): water that came with the source and
         # leaves as evaporation, in the ledger as ET
-        bal = Balance(I_ext=rec + ed, ET=ed, Q_out=app, dS=dS,
+        bal = Balance(I_ext=rec + ed, ET=ed, Q_out=app + lu, dS=dS,
                       n_terms=self.N * self.NI * st['leftover'].shape[2] * 4,
-                      scale=rec + app + lo + 2 * ed,
-                      detail=dict(received=rec, applied=app, evaporated=ed))
+                      scale=rec + app + lo + 2 * ed + 2 * lu,
+                      X_out_Q=lu,
+                      X_in_E=rec if getattr(self, '_from_wu', False) else 0.0,
+                      detail=dict(received=rec, applied=app, evaporated=ed,
+                                  leftover_to_landuse=lu))
         self._pending = (bal, exp, {k: x.clone().unsqueeze(0)
                                     for k, x in exp.items()})
 

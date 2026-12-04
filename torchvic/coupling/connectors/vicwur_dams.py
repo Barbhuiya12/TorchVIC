@@ -29,8 +29,10 @@ op_release, op_month, ...).
 Ledger (m3 per day): I_ext = dam inflow (global: taken from the river ring,
 local: a fraction of the cell runoff); Q_out = release + what local water
 use took from local-dam storage; dS = storage change. The local dams'
-inflow is a second use of runoff the router already routed: it is
-named in detail['local_inflow_double_count'].
+inflow is a copy of runoff the router also routes (the release is not
+written back to the router): it has no sender, so it is booked as X_dup and
+kept out of the coupled ledger's external inflow; detail
+['local_inflow_double_count'] keeps its amount.
 """
 import datetime
 
@@ -363,6 +365,7 @@ class VicWurDamsConnector(WurConnector):
         self._S_prev = S1
         n = 12 * max(1, len(self.gsets) + len(self.lsets))
         bal = Balance(I_ext=i_ext, Q_out=q, dS=dS, n_terms=n, scale=scale,
+                      X_dup=l_in,
                       detail=dict(local_inflow_double_count=l_in,
                                   global_inflow=g_in,
                                   release=l_rel + g_rel, global_release=g_rel,

@@ -62,6 +62,21 @@ class Balance:
     scale: Optional[float] = None
     per_cell: Optional[Dict[str, Any]] = None
     detail: Dict[str, float] = field(default_factory=dict)
+    # Exchanges between modules of one coupled group that no graph
+    # connection carries (the VIC-WUR modules hand water over through the
+    # group), declared so the coupled ledger nets them as internal:
+    #   X_out_Q  part of Q_out sent to another module of the group
+    #   X_in_Q   part of I_ext received from another module's Q_out
+    #   X_in_E   part of I_ext received from another module's E_other
+    #            (consumed water that is applied again)
+    #   X_dup    part of I_ext that duplicates water another module already
+    #            holds (the local dams' inflow is a copy of runoff that the
+    #            router also routes); it has no sender by construction
+    # The coupled balance requires sum(X_in_Q) = sum(X_out_Q).
+    X_out_Q: float = 0.0
+    X_in_Q: float = 0.0
+    X_in_E: float = 0.0
+    X_dup: float = 0.0
 
     def residual(self):
         return (self.P + self.I_ext - self.ET - self.Q_out - self.E_other

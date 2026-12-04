@@ -24,6 +24,18 @@ where internal_in is measured at the receiver after spatial mapping and
 dS_buffers from the buffers' own contents: a mapping that loses or creates
 water shows up here.
 
+Modules of one group that hand water over without a graph connection (the
+VIC-WUR connectors) declare it in their Balance (X_out_Q, X_in_Q, X_in_E,
+X_dup, see Balance). The coupled row nets these as internal: the sent and the
+received amounts leave Q_boundary / I_boundary / E_boundary, and an inflow
+declared as received (X_in_Q) with no matching sender (X_out_Q) stays in
+R_coupled, so the check fails. X_dup is water the model holds twice (the
+local dams' inflow); it is reported as `duplicate` and kept out of
+I_boundary, so that
+
+    P + I_boundary - ET - Q_boundary - E_boundary - dS + duplicate
+        = R_coupled + closure
+
 Tolerances come from the floating-point precision of the values summed:
 |R| <= factor * eps * n_terms * sum(|terms|), eps the dtype's machine
 epsilon (2.2e-16 for float64) and n_terms the number of values the terms
@@ -79,7 +91,8 @@ def check_cells(per_cell, factor=DEFAULT_FACTOR):
     return cell_result(host(cell_vector(per_cell, factor)))
 
 
-_KEYS = ('P', 'I_ext', 'ET', 'Q_out', 'E_other', 'dS', 'closure')
+_KEYS = ('P', 'I_ext', 'ET', 'Q_out', 'E_other', 'dS', 'closure',
+         'X_out_Q', 'X_in_Q', 'X_in_E', 'X_dup')
 
 
 def gather(balance, F, factor=DEFAULT_FACTOR):
@@ -186,7 +199,9 @@ class Ledger(object):
         row = dict(module=name, t0=float(t0), t1=float(t1), P=balance.P,
                    I_ext=balance.I_ext, ET=balance.ET, Q_out=balance.Q_out,
                    E_other=balance.E_other, dS=balance.dS,
-                   closure=balance.closure, residual=r, tolerance=tol,
+                   closure=balance.closure, X_out_Q=balance.X_out_Q,
+                   X_in_Q=balance.X_in_Q, X_in_E=balance.X_in_E,
+                   X_dup=balance.X_dup, residual=r, tolerance=tol,
                    ok=not problems, cell=cell, **{
                        'detail_' + k: v for k, v in balance.detail.items()})
         return row, problems
@@ -200,18 +215,28 @@ class Ledger(object):
                    if x['internal'] and x.get('leg') == 'sent')
         in_ = sum(x['amount'] for x in transfers
                   if x['internal'] and x.get('leg') == 'delivered')
-        Rc = R + out_ - in_ - dS_buffers
+        # exchanges inside a module group: what one module sent must be
+        # what another received (an inflow without a sender stays in Rc)
+        x_out = sum(r.get('X_out_Q', 0.0) for r in rows)
+        x_in = sum(r.get('X_in_Q', 0.0) for r in rows)
+        x_inE = sum(r.get('X_in_E', 0.0) for r in rows)
+        dup = sum(r.get('X_dup', 0.0) for r in rows)
+        Rc = R + out_ - in_ - dS_buffers + x_out - x_in
         tol = sum(r['tolerance'] for r in rows) + self.factor * \
-            2.220446049250313e-16 * (abs(out_) + abs(in_)
-                                     + abs(buffer_magnitude)) * 4
+            2.220446049250313e-16 * (abs(out_) + abs(in_) + abs(x_out)
+                                     + abs(x_in) + abs(buffer_magnitude)) * 4
         row = dict(t0=float(t0), t1=float(t1), residual=Rc, tolerance=tol,
                    internal_sent=out_, internal_delivered=in_,
                    dS_buffers=dS_buffers,
                    P=sum(r['P'] for r in rows),
                    ET=sum(r['ET'] for r in rows),
                    dS=sum(r['dS'] for r in rows) + dS_buffers,
-                   Q_boundary=sum(r['Q_out'] for r in rows) - out_,
-                   I_boundary=sum(r['I_ext'] for r in rows) - in_)
+                   Q_boundary=sum(r['Q_out'] for r in rows) - out_ - x_out,
+                   I_boundary=sum(r['I_ext'] for r in rows) - in_ - x_in
+                   - x_inE - dup,
+                   E_boundary=sum(r['E_other'] for r in rows) - x_inE,
+                   closure=sum(r['closure'] for r in rows),
+                   duplicate=dup, internal_group=x_in + x_inE)
         problems = []
         if not math.isfinite(Rc) or abs(Rc) > tol:
             problems.append('coupled water balance over [%g, %g) s does not '

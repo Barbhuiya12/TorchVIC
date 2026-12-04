@@ -214,6 +214,9 @@ class VicWurWateruseLocalConnector(WurConnector):
         if dam is not None:
             new = out['dam_storage'][:, 0].index_select(0, pg)
             wd = ((s.dams.storage - new) * M3).sum()
+            # the withdrawal is a difference of storages: rounded relative
+            # to the storage (ledger scale)
+            self.acc('smag', s.dams.storage.abs().sum() * M3)
             s.dams.storage = new
         G.give('ldam_wu', wd)
         G.give('pb_local', pb)
@@ -319,6 +322,12 @@ class VicWurWateruseLocalConnector(WurConnector):
         """The day's ledger terms from the per-cell buffer."""
         G, A = self.group, self._accbuf
         pb, dmag, i_ring, q_ret, cons, i_dam = (A[k].sum() for k in range(6))
+        if self.dams is not None:
+            # i_dam is a difference of the local dams' storages (kernel):
+            # rounded relative to the storage, which the ledger scale needs
+            self.acc('smag', sum((s.dams.storage.abs().sum() * M3
+                                  for s in self.dams.lsets.values()),
+                                 self.zero()))
         dl = torch.zeros(len(self._spans), dtype=torch.float64,
                          device=A.device).index_add_(0, self._lvl, A[6]) \
             * STEP_S
@@ -342,13 +351,14 @@ class VicWurWateruseLocalConnector(WurConnector):
         if isinstance(i_ring, float):
             self.pop('w_ring')
             self.pop('dmag')
+            self.pop('smag')
             return
         self.pop('w_ring')
         i_dam, i_gw = self.pop('i_dam'), self.pop('i_gw')
         q_ret, q_pb, cons = self.pop('q_ret'), self.pop('q_pb'), \
             self.pop('e_cons')
         scale = i_ring + i_dam + i_gw + q_ret + q_pb + cons + \
-            self.pop('dmag')
+            self.pop('dmag') + self.pop('smag')
         n = self.N * 3 * S
         bal = Balance(I_ext=i_ring + i_dam + i_gw, Q_out=q_ret + q_pb,
                       E_other=cons, n_terms=n, scale=scale,

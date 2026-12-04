@@ -127,7 +127,9 @@ class VicWurNonrenewConnector(WurConnector):
         dS = -(D1 - self._D_prev)
         scale = pb + cons + ring + w + self._D_prev.abs() + D1.abs()
         self._D_prev = D1
-        bal = Balance(I_ext=pb + src, Q_out=cons + ring, dS=dS,
+        # consumed water is E_other, as in the local water-use connector
+        # (the irrigation connector re-applies part of both)
+        bal = Balance(I_ext=pb + src, Q_out=ring, E_other=cons, dS=dS,
                       n_terms=self.N * 16, scale=scale,
                       detail=dict(withdrawn=w, consumed=cons,
                                   ring_return=ring, payback=pb,

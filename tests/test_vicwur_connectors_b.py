@@ -317,6 +317,35 @@ def test_g8_landuse_matches_w3(tmp_path):
     assert m.runtime.connectors['vicwur_landuse'].cv is not None
 
 
+def test_g8_group_exchanges_are_internal(tmp_path):
+    """G8 over a year: the leftover the land-use connector takes from the
+    irrigation buffer is booked on both sides (no inflow without a sender),
+    the irrigation buffer's dS carries the drop, the coupled ledger has no
+    leftover inflow in I_boundary, and the dams' copied inflow is the
+    coupled row's `duplicate`."""
+    _need('G8')
+    m, c = run('G8', 365, tmp_path)
+    B = m.ledger.balances
+    tot = lambda mod, k: sum(r.get(k, 0.0) for r in B if r['module'] == mod)
+    sent, got = tot('vicwur_irrigation', 'X_out_Q'), tot('vicwur_landuse',
+                                                        'X_in_Q')
+    assert got > 0 and sent == pytest.approx(got, rel=1e-12)
+    assert tot('vicwur_irrigation', 'detail_leftover_to_landuse') \
+        == pytest.approx(sent, rel=1e-12)
+    cp = m.ledger.coupled
+    assert all(r['ok'] for r in cp)
+    # consumption applied again never exceeds the consumption booked
+    assert sum(r['E_boundary'] for r in cp) >= -1e-6
+    assert sum(r['internal_group'] for r in cp) >= got
+    dup = tot('vicwur_dams', 'detail_local_inflow_double_count')
+    assert sum(r['duplicate'] for r in cp) == pytest.approx(dup, rel=1e-12)
+    # P + I_b - ET - Q_b - E_b - dS + duplicate = residual + closure
+    for r in cp:
+        lhs = (r['P'] + r['I_boundary'] - r['ET'] - r['Q_boundary']
+               - r['E_boundary'] - r['dS'] + r['duplicate'])
+        assert abs(lhs - r['residual'] - r['closure']) <= 1e-6 * max(1.0, abs(r['P']))
+
+
 @pytest.mark.parametrize('rn', ['G6a', 'G6b', 'G6c', 'G10'])
 def test_out_withdrawn_is_local_remote_nonrenewable(tmp_path, rn):
     """A22: OUT_WITHDRAWN is VIC-WUR 3.0's local + transferred (remote) +
