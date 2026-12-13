@@ -5,7 +5,8 @@ with the same unit-hydrograph machinery as the water (mixing at confluences
 is automatic), with first-order decay exact along the flow path; stream
 temperature is advected heat with the surface exchange of
 `quality/heat.py` (Edinger et al. 1968 linearisation about the equilibrium
-temperature). One `WaterQuality.step` is the routing step itself (begin,
+temperature; the equilibrium temperature uses the local exchange coefficient,
+the rate of approach a constant `k_ref`). One `WaterQuality.step` is the routing step itself (begin,
 level-wise withdraw / inject, end) plus the constituents and heat, so this
 connector is a sweep plugin of the routing connector (see
 `connectors/routing.py`): it stages its inputs, the routing step runs the
