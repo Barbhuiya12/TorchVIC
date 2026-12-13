@@ -180,7 +180,12 @@ FORCE_TYPE    LWDOWN  lwdown      # optional; estimated when absent
 FORCE_TYPE    PRESSURE sp         # optional; from elevation when absent
 ```
 
-Daily records are stamped at 00:00 of their day. MTCLIM produces the
+Daily records are stamped at 00:00 of their day, and every day of the run
+(with the 90 days read around it) must be present, in time order. MTCLIM dates
+the records from the first one onward, so a missing day or a missing per-year
+file would give every later record a date that many days too early and the
+solar geometry of the wrong day; the run is refused instead, naming the record
+before the hole and the one after it. MTCLIM produces the
 sub-daily temperature, radiation, humidity and pressure at
 `MODEL_STEPS_PER_DAY`, reading 90 days of the file around the run window
 so that the first days see the same temperature-range history as inside a

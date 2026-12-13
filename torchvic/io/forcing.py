@@ -6,6 +6,70 @@ import re
 from .global_param import _announcer
 
 
+def _duration(seconds):
+    """`seconds` as days, hours or seconds, whichever is exact."""
+    s = int(seconds)
+    if s and s % 86400 == 0:
+        return '%d day%s' % (s // 86400, '' if s == 86400 else 's')
+    if s and s % 3600 == 0:
+        return '%d h' % (s // 3600)
+    return '%d s' % s
+
+
+def axis_break(times, step=None, tol=0):
+    """Where a forcing time axis stops being one regular step, or None.
+
+    A forcing is read, and a model steps through it, as consecutive records:
+    one model step for each. An axis with a hole in it (a missing day or
+    year file), two files in the wrong order (an unpadded `seq.10.nc` sorts
+    before `seq.2.nc`) or a repeated time is therefore run as a different
+    time series from the one in the files, and nothing downstream can tell.
+
+    `step` is the expected spacing in seconds, by default the commonest one
+    in the axis; `tol` is how far, in seconds, an interval may differ from it
+    (a daily axis decoded from floating-point days carries sub-second noise).
+    Returns a sentence naming the first interval that does not fit and how
+    many more do not, or None when every interval fits.
+    """
+    import numpy as np
+    t = np.asarray(times)
+    if t.size < 2:
+        return None
+    try:
+        d = np.diff(t.astype('datetime64[s]')).astype('int64')
+    except (TypeError, ValueError):
+        # cftime objects under a non-standard calendar (see step_seconds)
+        d = np.array([int(round((b - a).total_seconds()))
+                      for a, b in zip(t[:-1], t[1:])], dtype=np.int64)
+    if step is None:
+        vals, counts = np.unique(d, return_counts=True)
+        step = int(vals[np.argmax(counts)])
+    bad = np.nonzero(np.abs(d - step) > tol)[0]
+    if not bad.size:
+        return None
+    # a time that does not advance explains the intervals around it (swapped
+    # files look like a hole followed by a step back), so it is named first
+    back = np.nonzero(d <= 0)[0]
+    i = int(back[0] if back.size else bad[0])
+    here = str(t[i])[:19].replace('T', ' ')
+    nxt = str(t[i + 1])[:19].replace('T', ' ')
+    if d[i] <= 0:
+        what = ('%s, which is not later: a time is repeated or the files are '
+                'out of time order' % nxt)
+    elif d[i] > step:
+        lost = max(int(round(d[i] / float(step))) - 1, 1)
+        what = ('%s, %s later where the step is %s: %d record%s missing'
+                % (nxt, _duration(d[i]), _duration(step), lost,
+                   '' if lost == 1 else 's'))
+    else:
+        what = ('%s, only %s later where the step is %s'
+                % (nxt, _duration(d[i]), _duration(step)))
+    n = bad.size - 1
+    more = ('' if n == 0 else '; 1 more interval differs' if n == 1
+            else '; %d more intervals differ' % n)
+    return 'record %d (%s) is followed by %s%s' % (i, here, what, more)
+
+
 class ImageForcing(object):
     """VIC's forcing files, read for the active cells only.
 

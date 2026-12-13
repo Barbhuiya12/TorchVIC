@@ -27,7 +27,7 @@ from .core.snow import svp as _svp
 from .io import build as image_run
 from .io.global_param import GlobalParam
 from .io.domain import ImageDomain
-from .io.forcing import ImageForcing, aggregate_to_daily, local_days
+from .io.forcing import ImageForcing, aggregate_to_daily, axis_break, local_days
 from .io.params import ImageParams
 from .io import options as _opt
 from .io import veghist
@@ -1657,6 +1657,7 @@ def load(global_file, device=None, dtype=torch.float64, steps=0, daily=False,
     if steps_per_day == 1 and not daily:
         say('MODEL_STEPS_PER_DAY 1: a daily model step')
         daily = True
+    n_refused = len(refused)
     if spd_f is not None:
         if not daily and steps_per_day != spd_f:
             refused.append(
@@ -1668,6 +1669,15 @@ def load(global_file, device=None, dtype=torch.float64, steps=0, daily=False,
             refused.append('SNOW_STEPS_PER_DAY %d with a forcing of %d '
                            'records a day: VIC stops on this (the forcing '
                            'is read at the snow step)' % (snow_spd, spd_f))
+        # An axis with a hole has no records-a-day count (step_seconds is
+        # None, so spd_f above is 1 whatever the file holds): say what is
+        # wrong with the axis rather than a count it does not have.
+        gap = axis_break(times) if len(refused) > n_refused else None
+        if gap:
+            refused[n_refused:] = [
+                'the forcing\'s time axis is not one regular step, so it has '
+                'no records-a-day count: %s (a missing file or hole in the '
+                'data, or files listed out of time order)' % gap]
     if not daily and snow_spd and snow_spd != steps_per_day and \
             not is_daily_forcing:
         refused.append('SNOW_STEPS_PER_DAY %d with MODEL_STEPS_PER_DAY %d: '

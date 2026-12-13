@@ -431,6 +431,23 @@ def expand_forcing(fields, stamps, steps_per_day, lat, lng, elev,
         raise ValueError('a daily forcing needs TMAX, TMIN and PREC to be '
                          'disaggregated; missing %s'
                          % ', '.join(sorted(need)))
+    # The days are numbered from the first record: `start + i` gives the day
+    # of year MTCLIM computes record i's solar geometry for, the sub-daily
+    # stamps below are written from `stamps[0]` alone, and the trailing 30-
+    # and 90-day windows run over consecutive records. All three take it
+    # that record i is day i, so a day (or a whole year's file) missing from
+    # the axis would date every later record that many days too early and
+    # give it the radiation of the wrong day, with nothing to show for it.
+    from ..io.forcing import axis_break
+    gap = axis_break(stamps, step=86400, tol=1)
+    if gap:
+        raise ValueError(
+            'a daily forcing needs one record for every day, in time order: '
+            '%s. The record dates and the solar geometry are taken from the '
+            'first record onward, so a missing day or year file would give '
+            'every later record a date that many days too early. Supply the '
+            'missing days, or run a stretch of the forcing without a hole'
+            % gap)
     start = stamps[0].astype('datetime64[s]').astype(_dt.datetime).date()
     ndays = len(stamps)
 
