@@ -30,11 +30,15 @@ inactive and passes its inflow through unchanged.
 Release rules Rt:
   RULE_HANASAKI  Hanasaki, Kanae and Oki (2006), J. Hydrol. 327, 22-41,
       doi:10.1016/j.jhydrol.2005.11.011.  From monthly mean inflow I_m and
-      demand D_m (m3/s): annual means I_y, D_y; non-irrigation
-      R'_m = I_y; irrigation R'_m = I_y D_m / D_y if D_y >= I_y, else
-      I_y + D_m - D_y (an environmental flow Q_env is taken off I_y first and
-      added back).  Storage-dependent factor k = S_start / (alpha C) at the
-      start of the operational year, c = C / (I_y year):
+      demand D_m (m3/s): annual means I_y, D_y; the environmental flow Q_env
+      is taken off the inflow first and added back, so with I_b =
+      max(I_y - Q_env, 0): non-irrigation R'_m = Q_env + I_b; irrigation
+      R'_m = Q_env + I_b D_m / D_y if D_y > I_b, else Q_env + I_b + D_m - D_y
+      (D_y <= 0: R'_m = Q_env + I_b).  With Q_env = 0 this is the paper's
+      I_y D_m / D_y for D_y >= I_y and I_y + D_m - D_y otherwise (the two
+      branches agree at D_y = I_b).  Storage-dependent factor
+      k = S_start / (alpha C) at the start of the operational year,
+      c = C / (I_y year):
       R_m = k R'_m for c >= 0.5, otherwise
       R_m = (c/0.5)^2 k R'_m + (1 - (c/0.5)^2) I_m.
       Climatology is either given or learned online (running mean over the
@@ -47,8 +51,12 @@ Release rules Rt:
   RULE_PASS      run of river: Rt = inflow.
 
 The spill is added downstream (VICRes drops it; see
-docs/connectors/reservoir.md). Dead storage, Q_env, Q_max and evaporation are
-extensions we chose; none is taken from code with a licence we cannot use.
+docs/connectors/reservoir.md). Dead storage, Q_max and evaporation are
+extensions of this module, not part of the Hanasaki et al. (2006) rule.  The
+Q_env treatment of the release rule (taken off the inflow, added back) is
+VIC-WUR's adaptation of the Hanasaki rule (dam_calc_opt_release; Droppers et
+al., 2020), and the release and capacity-correction formulas are those of
+VIC-WUR's dam operation (docs/connectors/reservoir.md).
 """
 from dataclasses import dataclass
 from typing import Optional
