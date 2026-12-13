@@ -73,12 +73,43 @@ after spatial mapping, at the consumer) or still in transit in the
 connection's buffer:
 
     R_coupled = sum_m R_m + sent - delivered - dS_buffers
+                + sum_m X_out_Q - sum_m X_in_Q
 
-with dS_buffers from the buffers' own contents before mapping. A
+with dS_buffers from the buffers' own contents before mapping. `X_out_Q` and
+`X_in_Q` are the exchanges inside a module group (next section); they are
+zero for a module that declares none. A
 non-conservative mapping, a buffer that loses an entry, or a module that
 counts a transfer differently from its partner does not close. Every ledger
 row records source, destination, quantity, amount (m3), units, location
 (grid), and the interval.
+
+### Exchanges inside a module group
+
+Modules of one group that hand water over without a graph connection (the
+VIC-WUR connectors) declare it in their balance with four optional terms, all
+volumes in m3 and parts of `Q_out` or `I_ext`:
+
+| term | part of | meaning |
+|---|---|---|
+| `X_out_Q` | `Q_out` | sent to another module of the group |
+| `X_in_Q` | `I_ext` | received from another module's `Q_out` |
+| `X_in_E` | `I_ext` | received from another module's `E_other` (consumed water that is applied again) |
+| `X_dup` | `I_ext` | water the group holds twice (the local dams' inflow is a copy of runoff that the router also routes); it has no sender |
+
+The coupled row nets them as internal: they leave `Q_boundary`, `I_boundary`
+and `E_boundary`, `X_dup` is reported as `duplicate`, and an inflow declared
+as received (`X_in_Q`) with no matching sender (`X_out_Q`) stays in
+`R_coupled`, so the check fails. The coupled row reports
+
+    P + I_boundary - ET - Q_boundary - E_boundary - dS + duplicate
+        = R_coupled + closure
+
+with `I_boundary = sum I_ext - delivered - X_in_Q - X_in_E - X_dup`,
+`Q_boundary = sum Q_out - sent - X_out_Q` and
+`E_boundary = sum E_other - X_in_E`. `X_in_E` and `X_dup` have no sender, so
+they are not part of `R_coupled`: they are only subtracted from the boundary
+terms, and `E_boundary` or `I_boundary` turning negative would show a
+declaration larger than the water booked elsewhere.
 
 ## Tolerances
 

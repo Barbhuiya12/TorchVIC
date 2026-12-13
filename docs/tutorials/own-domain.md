@@ -102,7 +102,7 @@ makes the choice explicit. `--core 5.0.1` runs the physics of VIC 5.0.1.
 The first GPU run for a new cell count compiles the kernels and is slower;
 every later run reuses the cache. A spin-up ends in a state file
 (`STATENAME`, `STATE*`) that the production run starts from (`INIT_STATE`). On a
-GPU, reading a VIC state file has a known problem in 0.4.8, with workarounds
+GPU, reading a VIC state file has a known problem in 0.4.10, with workarounds
 ([Known limitations](../about/limitations.md)).
 
 ## 7. Flow directions and gauges (optional)

@@ -14,7 +14,7 @@ reservoirs, water quality, groundwater, flood hydraulics, irrigation and crops
 to the same time loop through connectors.
 
 !!! note "Version"
-    This is the documentation for TorchVIC 0.4.8. It computes the physics of
+    This is the documentation for TorchVIC 0.4.10. It computes the physics of
     VIC 5.1.0 (core 5.1.0, the default, and the release that the results below
     are for) and of VIC 5.0.1 (`--core 5.0.1`), on a GPU or a CPU. The results
     quoted on this site were measured with TorchVIC 0.4.7 against compiled VIC
