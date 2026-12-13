@@ -123,6 +123,7 @@ import math
 import os
 import re
 import struct
+import sys
 import warnings
 
 import numpy as np
@@ -1249,6 +1250,27 @@ def resolve_result_dir(gp, result_dir=None, log=None):
                          'is not set; set it, or give the history a '
                          'directory (--result-dir, result_dir=)' % raw)
     return path
+
+
+def result_dir_or_none(gp, result_dir=None, log=None, quiet=False):
+    """`resolve_result_dir` for a run that goes on without history when the
+    directory cannot be used: the directory, or None after saying why.
+
+    The one place that decides how the loss is reported, so that the
+    single-process and the sharded (`--gpus N`) run say it the same way. The
+    message goes through `log`; under `quiet` the progress lines are off and
+    `log` says nothing, but this is an output that will not exist, not
+    progress, so it goes to stderr instead (a batch job would otherwise end
+    with nothing and no word of it)."""
+    try:
+        return resolve_result_dir(gp, result_dir, log=log)
+    except ValueError as e:
+        msg = 'history NOT written: %s' % e
+        if quiet:
+            print(msg, file=sys.stderr)
+        else:
+            _announcer(log)(msg)
+        return None
 
 
 def write_history(out, case, result_dir=None, extremes='vic', streams=None,

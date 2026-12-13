@@ -57,10 +57,9 @@ def _history_plan(case, args, log):
         what = history.parse_streams(gp, log=log)
     result_dir = None
     if what:
-        try:
-            result_dir = history.resolve_result_dir(gp, args.out, log=log)
-        except ValueError as e:
-            log('history NOT written: %s' % e)
+        result_dir = history.result_dir_or_none(gp, args.out, log=log,
+                                                quiet=args.quiet)
+        if result_dir is None:
             return conv, [], None
     return conv, what, result_dir
 
@@ -384,7 +383,9 @@ def build_parser():
     r.add_argument('--progress', action='store_true',
                    help='a progress bar over the time loop (needs tqdm)')
     r.add_argument('--quiet', action='store_true',
-                   help='print only the summary and the files written')
+                   help='print only the summary and the files written (a run '
+                        'that cannot write its history still says so, on '
+                        'stderr)')
     r.set_defaults(func=cmd_run)
     v = sub.add_parser('validate', help='check a coupled-system '
                        'configuration without running it')

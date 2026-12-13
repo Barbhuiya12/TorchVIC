@@ -147,10 +147,9 @@ def run_sharded(args, log=print):
     streams = [] if args.no_history else history.parse_streams(gp, log=log)
     result_dir = None
     if streams:
-        try:
-            result_dir = history.resolve_result_dir(gp, args.out, log=log)
-        except ValueError as e:
-            log('history NOT written: %s' % e)
+        result_dir = history.result_dir_or_none(gp, args.out, log=log,
+                                                quiet=args.quiet)
+        if result_dir is None:
             streams = []
     devs = devices_for(n, args.device)
     spec = dict(input=path, devices=devs, n=n, dtype=args.dtype,
