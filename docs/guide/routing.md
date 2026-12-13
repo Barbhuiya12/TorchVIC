@@ -11,12 +11,16 @@ depthwise `conv1d` over all pairs.
 
 ## What you need
 
-* a **D8 flow-direction grid** on the domain (`[lat, lon]`, ESRI codes
-  1 E, 2 SE, 4 S, 8 SW, 16 W, 32 NW, 64 N, 128 NE; 0 a sink). The reader
-  assumes the grid's row index increases with latitude, the layout of the
-  image domain files and of the maps `tools/` writes; a map from a
-  raster with north at row 0 must be flipped first. Sources and tools:
-  [Your own domain](../tutorials/own-domain.md), step 7.
+* a **D8 flow-direction grid** on the domain (`[lat, lon]`) in the
+  project's codes: 1 E, 2 NE, 4 N, 8 NW, 16 W, 32 SW, 64 S, 128 SE; 0 a
+  sink; any other value is a mouth. The row index increases with latitude,
+  the layout of the image domain files and of the maps `tools/` writes, and a
+  code is a step in (row, column): 4 is the row above, the neighbour to the
+  north. The numbers are those of the ESRI D8 scheme, but they are not
+  ESRI's compass directions: a raster as HydroSHEDS, MERIT-Hydro or
+  `pyflwdir` write it needs converting, see
+  [Flow directions from an ESRI raster](#flow-directions-from-an-esri-raster).
+  Sources and tools: [Your own domain](../tutorials/own-domain.md), step 7.
 * the **gauge cells**: active-cell indices (snap each gauge to the cell
   whose grid catchment best matches its catchment polygon;
   `tools/gauge_review.py` does that by intersection over union).
@@ -33,7 +37,7 @@ d = xr.open_dataset('domain.nc')
 lat, lon = d.lat.values, d.lon.values
 mask = d.mask.values > 0
 area = d.area.values.astype('f8')
-fdir = xr.open_dataset('fdir.nc')['fdir'].values               # ESRI D8 codes on the domain grid
+fdir = xr.open_dataset('fdir.nc')['fdir'].values               # project D8 codes on the domain grid (see above)
 
 net, cells = rn.d8_downstream(fdir, mask, lat, lon)             # the network; cells [n, 2] = (row, col) per cell
 print(net.n, 'cells, longest path %.0f km' % (net.dist_to_mouth.max() / 1e3))
@@ -64,6 +68,28 @@ routed with the cell hydrograph only.
 `tools/route_isc.py` is this sequence as a command for the ISC case: it
 reads the history files of a run directory, snaps the gauges, routes, and
 writes `discharge [time, gauge]` as NetCDF and CSV.
+
+## Flow directions from an ESRI raster
+
+ESRI D8 rasters (HydroSHEDS, MERIT-Hydro, `pyflwdir`) have north at row 0
+and 1 E, 2 SE, 4 S, 8 SW, 16 W, 32 NW, 64 N, 128 NE. `d8_downstream` takes
+the same numbers on a grid whose rows increase with latitude, where the
+step of a code is mirrored north-south. Such a raster must therefore have
+its rows flipped and the north-south pairs 2 and 128, 4 and 64, 8 and 32
+exchanged. `tools/fdir_sources.py` does this for the HydroSHEDS and MERIT
+sources; for an ESRI array `esri`:
+
+```python
+fdir = np.flipud(esri).copy()                    # rows now increase with latitude
+for a, b in ((2, 128), (4, 64), (8, 32)):        # exchange the north-south pairs
+    ma, mb = fdir == a, fdir == b
+    fdir[ma], fdir[mb] = b, a
+```
+
+Flipping the rows alone reverses every north-south link and leaves
+east-west links alone. A grid with an east-west divide then has cells
+draining into each other, and `d8_downstream` stops with a cycle error; on
+a grid without one, nothing stops it and the network is wrong.
 
 ## Single outlet, RVIC style
 

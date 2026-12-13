@@ -170,7 +170,8 @@ def write_nc(path, title, source, lat, lon, mask, fd, flag, up, flag_meanings='o
     import netCDF4
     o = netCDF4.Dataset(path, 'w')
     o.title, o.source = title, source
-    o.comment = 'fdir: project D8 (build_isc_fdir_grit.ESRI; row index increases with latitude); 0=sink; 255=outside mask'
+    o.comment = ('fdir: project D8, row index increases with latitude (1=E,2=NE,4=N,8=NW,16=W,32=SW,64=S,128=SE); '
+                 '0=sink; 255=outside mask')
     o.createDimension('lat', len(lat)); o.createDimension('lon', len(lon))
     for nme, v in (('lat', lat), ('lon', lon)):
         x = o.createVariable(nme, 'f8', (nme,)); x[:] = v
