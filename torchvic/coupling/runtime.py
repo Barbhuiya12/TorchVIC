@@ -54,8 +54,9 @@ def _device_save_state(c):
     real = torch.Tensor.cpu
 
     def cpu(self, *a, **k):
-        if self.device.type == 'cpu':
-            return real(self, *a, **k)
+        # a copy on every device: on the CPU `.cpu()` returns the tensor
+        # itself, which a connector then updates in place (a router's ring),
+        # so the snapshot would follow the live state
         return self.clone()
     torch.Tensor.cpu = cpu
     try:
