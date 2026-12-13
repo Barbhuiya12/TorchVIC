@@ -1,8 +1,13 @@
 """Network routing to nested gauges: GPU == CPU == a loop over pairs."""
+import os
+import re
+import sys
+
 import numpy as np
 import pytest
 import torch
 
+import _paths
 from torchvic.model import river_network as rn
 
 DT = torch.float64
@@ -132,3 +137,136 @@ def test_subcell_reference_matches_fast_path():
     a = rn.route_network(runoff, p2, uh2, area, STEP).numpy()
     b = rn.route_network_reference(runoff, p2, uh2, area, STEP)
     assert np.abs(a - b).max() <= 1e-12 * np.abs(b).max()
+
+
+# ---------------------------------------------------------------------------
+# D8 code convention: the numbers are ESRI's, the compass names are not
+# ---------------------------------------------------------------------------
+#: what each code means on a grid whose row index increases with latitude
+PROJECT_D8 = {1: 'E', 2: 'NE', 4: 'N', 8: 'NW', 16: 'W', 32: 'SW', 64: 'S',
+              128: 'SE'}
+#: ESRI D8 as HydroSHEDS, MERIT-Hydro and pyflwdir write it (north at row 0)
+ESRI_NORTH_UP = {1: (0, 1), 2: (1, 1), 4: (1, 0), 8: (1, -1), 16: (0, -1),
+                 32: (-1, -1), 64: (-1, 0), 128: (-1, 1)}
+
+
+def _geographic_compass(lat0, lon0, lat1, lon1):
+    return (('N' if lat1 > lat0 else 'S' if lat1 < lat0 else '')
+            + ('E' if lon1 > lon0 else 'W' if lon1 < lon0 else ''))
+
+
+def test_reader_moves_each_code_as_the_project_convention_says():
+    """On a latitude-ascending grid code 4 drains to the higher latitude."""
+    lat = 10 + np.arange(3) * 0.0625
+    lon = 70 + np.arange(3) * 0.0625
+    mask = np.ones((3, 3), bool)
+    for code, name in PROJECT_D8.items():
+        fd = np.zeros((3, 3), np.int16)
+        fd[1, 1] = code
+        net, cells = rn.d8_downstream(fd, mask, lat, lon)
+        i = [k for k, (r, c) in enumerate(cells) if (r, c) == (1, 1)][0]
+        r2, c2 = cells[net.down[i]]
+        assert _geographic_compass(lat[1], lon[1], lat[r2], lon[c2]) == name, code
+
+
+def _codes_listed(text):
+    """The `code COMPASS` pairs in a piece of text, e.g. `4 N, 64 S`."""
+    return {int(c): d for c, d in re.findall(
+        r'\b(128|64|32|16|8|4|2|1) (NE|NW|SE|SW|N|S|E|W)\b', text)}
+
+
+def test_routing_guide_names_the_codes_as_the_reader_reads_them():
+    text = open(os.path.join(_paths.REPO, 'docs', 'guide', 'routing.md')).read()
+    bullet = text[text.index('* a **D8 flow-direction grid**'):
+                  text.index('* the **gauge cells**')]
+    assert _codes_listed(bullet) == PROJECT_D8
+
+
+def test_routing_guide_names_the_esri_codes_as_esri_does():
+    text = open(os.path.join(_paths.REPO, 'docs', 'guide', 'routing.md')).read()
+    start = text.index('## Flow directions from an ESRI raster')
+    sec = text[start:text.index('```python', start)]
+    esri = {code: _geographic_compass(0, 0, -dr, dc)      # north-up: row + 1 = south
+            for code, (dr, dc) in ESRI_NORTH_UP.items()}
+    assert _codes_listed(sec) == esri
+
+
+def _esri_from_dem(z):
+    """True ESRI D8 on a north-up array (row 0 = north), steepest descent;
+    cells with no lower neighbour get 0."""
+    ny, nx = z.shape
+    inv = {v: k for k, v in ESRI_NORTH_UP.items()}
+    fd = np.zeros((ny, nx), np.int16)
+    for r in range(ny):
+        for c in range(nx):
+            best, zb = 0, z[r, c]
+            for (dr, dc), code in inv.items():
+                rr, cc = r + dr, c + dc
+                if 0 <= rr < ny and 0 <= cc < nx and z[rr, cc] < zb:
+                    best, zb = code, z[rr, cc]
+            fd[r, c] = best
+    return fd
+
+
+def _esri_to_project(esri):
+    """The routing guide's recipe: flip the rows, swap the north-south pairs."""
+    fd = np.flipud(esri).copy()
+    for a, b in ((2, 128), (4, 64), (8, 32)):
+        ma, mb = fd == a, fd == b
+        fd[ma], fd[mb] = b, a
+    return fd
+
+
+def _ridge_dem(ny=8, nx=9, seed=3):
+    """North-up DEM with an east-west divide across the middle rows."""
+    g = np.random.default_rng(seed)
+    return (-np.abs(np.arange(ny)[:, None] - 3.5) * 10.0
+            + np.arange(nx)[::-1][None, :] * 1.0 + g.random((ny, nx)) * 0.1)
+
+
+def test_esri_raster_is_read_correctly_after_flip_and_code_swap():
+    z = _ridge_dem()
+    ny, nx = z.shape
+    esri = _esri_from_dem(z)
+    lat = 10 + np.arange(ny) * 0.0625             # ascending: row 0 = south
+    lon = 70 + np.arange(nx) * 0.0625
+    mask = np.ones((ny, nx), bool)
+    net, cells = rn.d8_downstream(_esri_to_project(esri), mask, lat, lon)
+    zs = z[::-1]                                  # the DEM in the flipped rows
+    n_links = 0
+    for i, (r, c) in enumerate(cells):
+        j = net.down[i]
+        code = int(esri[ny - 1 - r, c])
+        if code == 0:
+            assert j < 0
+            continue
+        dr, dc = ESRI_NORTH_UP[code]              # in the north-up array
+        r2, c2 = cells[j]
+        assert (r2, c2) == (r - dr, c + dc)       # same neighbour, rows flipped
+        assert zs[r2, c2] < zs[r, c]              # and it is downhill
+        n_links += 1
+    assert n_links > 0.8 * ny * nx
+
+
+def test_flipping_an_esri_raster_without_the_swap_reverses_north_south_links():
+    z = _ridge_dem()
+    ny, nx = z.shape
+    esri = _esri_from_dem(z)
+    lat = 10 + np.arange(ny) * 0.0625
+    lon = 70 + np.arange(nx) * 0.0625
+    mask = np.ones((ny, nx), bool)
+    # the divide drains both ways in the true raster; flipped only, the two
+    # sides drain into each other
+    with pytest.raises(ValueError, match='cycle'):
+        rn.d8_downstream(np.flipud(esri).copy(), mask, lat, lon)
+
+
+def test_documented_code_swap_is_the_one_tools_fdir_sources_applies():
+    sys.path.insert(0, _paths.TOOLS)
+    try:
+        import fdir_sources as fs
+    finally:
+        sys.path.remove(_paths.TOOLS)
+    probe = np.array(sorted(PROJECT_D8), np.int16)
+    one_row = _esri_to_project(probe[None, :])[0]
+    assert (one_row == fs.LUT[probe]).all()

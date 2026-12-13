@@ -28,6 +28,8 @@ import struct
 
 import numpy as np
 
+# Project D8: ESRI's code numbers read against a row index that increases with
+# latitude, so +1 row is north (4 = N, 64 = S; ESRI itself has 4 = S, 64 = N).
 ESRI = {1: (0, 1), 2: (1, 1), 4: (1, 0), 8: (1, -1),
         16: (0, -1), 32: (-1, -1), 64: (-1, 0), 128: (-1, 1)}
 CODE = {v: k for k, v in ESRI.items()}
@@ -440,7 +442,8 @@ def main():
     o.title = 'ISC 1/16 deg D8 flow directions from GRIT v0.6 (CC BY-NC 4.0)'
     o.source = ('GRIT v0.6 segments AS, Wortmann et al., doi:10.5281/zenodo.11219313; '
                 'tools/build_isc_fdir_grit.py' + (' + %d cell overrides (%s)' % (len(ovr), a.overrides) if ovr else ''))
-    o.comment = 'fdir: ESRI D8 (1=E,2=SE,4=S,8=SW,16=W,32=NW,64=N,128=NE); 0=sink; 255=outside mask'
+    o.comment = ('fdir: project D8, row index increases with latitude (1=E,2=NE,4=N,8=NW,16=W,32=SW,64=S,128=SE); '
+                 '0=sink; 255=outside mask')
     o.createDimension('lat', len(lat)); o.createDimension('lon', len(lon))
     for nme, v in (('lat', lat), ('lon', lon)):
         x = o.createVariable(nme, 'f8', (nme,)); x[:] = v

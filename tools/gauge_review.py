@@ -97,7 +97,7 @@ class Grid:
         self.up = bg.accumulate(np.where(self.mask, self.fd, 0), self.mask, self.carea)
 
     def edited(self, edits):
-        """Copy of the grid with {(r,c): ESRI code} direction edits applied."""
+        """Copy of the grid with {(r,c): project D8 code} direction edits applied."""
         import copy
         from scipy.sparse import csr_matrix
         h = copy.copy(self)

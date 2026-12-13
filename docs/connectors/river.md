@@ -23,7 +23,7 @@ Files read by the `routing` module (or the objects `net`, `gauge_cells` and `are
 
 | input | file or variable | unit | meaning |
 |---|---|---|---|
-| flow directions | `fdir`, `file.nc:variable` | none (D8 code) | D8 flow directions that define the network |
+| flow directions | `fdir`, `file.nc:variable` | none (D8 code) | D8 flow directions that define the network, in the project's codes, row index increasing with latitude: 1 E, 2 NE, 4 N, 8 NW, 16 W, 32 SW, 64 S, 128 SE ([Routing to gauges](../guide/routing.md) converts an ESRI raster) |
 | domain | `domain` file: `lat`, `lon`, `mask`, `area`, optional `frac` | degree, degree, none, as in the file, none | cell grid, mask of active cells, cell area and optional area fraction |
 | gauges | `gauges`, a csv with `lat`, `lng` | degree, degree | gauge locations; `gauge_cells` can be given instead |
 | time step | `step_s` | s | routing step, default 86400 |

@@ -30,7 +30,14 @@ import torch.nn.functional as F
 
 from . import routing
 
-#: ESRI D8 codes -> (drow, dcol), row index increasing with the lat axis.
+#: Project D8 codes -> (drow, dcol) on a grid whose row index increases with
+#: latitude, so +1 row is north: 1 E, 2 NE, 4 N, 8 NW, 16 W, 32 SW, 64 S,
+#: 128 SE. The numbers are those of the ESRI D8 scheme (1 E, 2 SE, 4 S, ...,
+#: 64 N, 128 NE, north at row 0), whose step table is applied here to a row
+#: index that runs the other way, so the north-south pairs 2/128, 4/64 and
+#: 8/32 mean the opposite of ESRI's. The name is historic. A raster with
+#: genuine ESRI codes needs its rows flipped and these pairs exchanged
+#: (tools/fdir_sources.py, LUT) before it is read.
 ESRI_D8 = {1: (0, 1), 2: (1, 1), 4: (1, 0), 8: (1, -1),
            16: (0, -1), 32: (-1, -1), 64: (-1, 0), 128: (-1, 1)}
 _NEIGH = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0),
@@ -85,7 +92,9 @@ class RiverNetwork:
 
 
 def d8_downstream(fdir, mask, lat, lon, codes=ESRI_D8):
-    """RiverNetwork from a D8 direction grid [ny, nx] (ESRI codes).
+    """RiverNetwork from a D8 direction grid [ny, nx] in the project codes
+    of `ESRI_D8` (ESRI's numbers, row index increasing with latitude: 4 is
+    north, 64 south; not an ESRI raster as it is).
 
     A cell whose code is unknown, or points off the mask, is a mouth."""
     ny, nx = mask.shape

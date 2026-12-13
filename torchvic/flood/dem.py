@@ -190,8 +190,9 @@ def _breach_selected(z, sel, edges, epsilon, valid):
 # ---------------------------------------------------------------------------
 # river burning from a coarse D8 map
 # ---------------------------------------------------------------------------
-#: ESRI D8 code -> (d row, d col) in the array of isc_fdir.nc (row index
-#: increases with latitude; tools/build_isc_fdir_grit.py)
+#: Project D8 code -> (d row, d col) in the array of isc_fdir.nc (row index
+#: increases with latitude, so 4 = north and 64 = south, the reverse of ESRI's
+#: compass names; tools/build_isc_fdir_grit.py)
 ESRI = {1: (0, 1), 2: (1, 1), 4: (1, 0), 8: (1, -1), 16: (0, -1),
         32: (-1, -1), 64: (-1, 0), 128: (-1, 1)}
 

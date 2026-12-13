@@ -4,7 +4,8 @@
   route_isc.py --out-dir RUN/out --domain domain.nc --gauges basin_index.csv
                [--fdir fdir.nc:VAR | --derive-dem] --device cuda --result X.nc
 
-Flow directions: `--fdir file:var` (ESRI D8 codes on the domain grid).
+Flow directions: `--fdir file:var` (project D8 codes on the domain grid: row index increasing
+with latitude, 1 E, 2 NE, 4 N, 8 NW, 16 W, 32 SW, 64 S, 128 SE; docs/guide/routing.md).
 `--derive-dem` builds a stand-in network from domain.nc's elevations
 (priority flood) -- for timing only; it is NOT an observed river network.
 Writes gauge discharge (m3/s) as NetCDF and CSV, and prints timings.
