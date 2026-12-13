@@ -129,6 +129,19 @@ class ForcingPerturbation(object):
         """The ensemble's atmosphere. `atm` is the member-major atmosphere of
         `Case.ensemble(n)` ([time, n * ncell] fields); a new dict is
         returned, the input is not modified."""
+        return self._perturb(atm, n, ncell)
+
+    def apply_subdaily(self, subdaily, n, ncell):
+        """The ensemble's snow sub-step records behind a daily step.
+        `subdaily` is the member-major `Case.subdaily` of `Case.ensemble(n)`
+        ([day, snow step, n * ncell] fields); a new dict is returned. The
+        factor and the shift of a day are the ones `apply` puts on that
+        day's mean (same seed), so a member's sub-steps and daily means stay
+        one forcing."""
+        return self._perturb(subdaily, n, ncell, sub=True)
+
+    def _perturb(self, atm, n, ncell, sub=False):
+        # sub: the fields are [day, snow step, n * C], not [time, n * C]
         from ..core import atmos
         from ..core import snow
         out = dict(atm)
@@ -136,9 +149,10 @@ class ForcingPerturbation(object):
         dtype, dev = atm['tair'].dtype, atm['tair'].device
         f, dt = self.factors(n, steps, ncell, dtype)
 
-        def flat(x):                 # [n, T, 1|C] -> [T, n*C]
+        def flat(x):                 # [n, T, 1|C] -> [T, n*C] ([T, 1, n*C])
             x = x.to(dev).expand(n, steps, ncell)
-            return x.permute(1, 0, 2).reshape(steps, n * ncell)
+            x = x.permute(1, 0, 2).reshape(steps, n * ncell)
+            return x.unsqueeze(1) if sub else x
         if f is not None:
             out['prcp'] = atm['prcp'] * flat(f)
         if dt is not None:

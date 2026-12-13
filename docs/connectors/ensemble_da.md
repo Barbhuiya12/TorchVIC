@@ -114,6 +114,12 @@ and builds the member parameters from `params`. With `forcing=None` every member
 same forcing, and with `params=None` the members use the case's default parameters. The run
 is the existing GPU path (lanes, CUDA graphs, fusion) on a longer cell axis, unchanged.
 
+A daily-step case that sub-steps its snow (`MODEL_STEPS_PER_DAY` 1 with `SNOW_STEPS_PER_DAY`
+above 1 on sub-daily forcing; `Case.subdaily`, `[day, snow step, cell]`) gives every member
+its sub-step records, repeated member-major like the atmosphere, so a member runs its snow
+as the deterministic run does. `forcing` puts the factor and the shift of a day on every snow
+step of that day as well as on the daily mean.
+
 `Ensemble.run` runs steps `[t0, t1)` from an in-memory state and returns the outputs with
 the member axis exposed: `[member, cell, time, ...]`, `[member, cell, ...]` for end-of-run
 fields and `[member, outlet, time]` for `discharge_mm`. `keep` names the outputs to return
@@ -263,6 +269,8 @@ The tests check:
   (CPU and CUDA);
 * members agree with standalone runs to rounding (the reductions over a longer cell axis run
   in a different order);
+* on a daily-step snow case, members carry the sub-step records, and a member without
+  perturbation agrees with the standalone run to rounding;
 * a run split into windows with the state carried in memory equals the whole run (CUDA);
 * the seeded Latin-hypercube sampling and forcing perturbations;
 * the analysis of the EnKF, ETKF and LETKF matches the Kalman filter of the sample for a

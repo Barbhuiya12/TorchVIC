@@ -481,6 +481,19 @@ class Case(object):
                    _rep(self.init_moist, n), self.full_energy, self.dtype,
                    self.device, n_cells=nc * n, options=self.options,
                    core=self.core)
+        # The case's other load-time records. The snow sub-steps behind a
+        # daily step are [day, snow step, cell]: the cell axis is the last,
+        # and it is repeated member-major like the atmosphere's. Without
+        # them every member runs its snow on the daily means, which is not
+        # the deterministic run (surface_fluxes.c:258-269 loops the pack and
+        # the canopy snow over the NF sub-steps of a snow day).
+        ens.treeline = self.treeline
+        if self.subdaily is not None:
+            ens.subdaily = {
+                k: (v.repeat(1, 1, n) if torch.is_tensor(v) and v.dim() == 3
+                    and v.shape[2] == ncols else v)
+                for k, v in self.subdaily.items()}
+            ens.snow_steps = self.snow_steps
         if self.snowbands is not None:
             # Member-major, like everything else here: member k's
             # pseudo-cell j is the ensemble's row k*m + j, over its own

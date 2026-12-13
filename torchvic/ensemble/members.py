@@ -33,6 +33,9 @@ class Ensemble(object):
         ens = copy.copy(ens)                   # n == 1 returns the case itself
         if forcing is not None:
             ens.atm = forcing.apply(ens.atm, self.n, self.nc)
+            if ens.subdaily is not None:
+                ens.subdaily = forcing.apply_subdaily(ens.subdaily, self.n,
+                                                      self.nc)
         self.case, self.forcing = ens, forcing
         self.p = (ens.member_params(params, self.n) if params
                   else ens.params())
