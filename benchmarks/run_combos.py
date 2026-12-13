@@ -18,7 +18,8 @@ returned to routing and floodplain infiltration into VIC's soil next to
 irrigation). COMBO_RUNS (env) moves the per-combination global files out of
 $TORCHVIC_DATA_ROOT/verification/combos/runs. Where no data exist the inputs `prepare` writes
 are synthetic (a uniform aquifer, one crop parameter set, constant quality loads and
-meteorology, a constant floodplain infiltration); the configuration headers mark them SYNTHETIC.
+meteorology, a constant floodplain infiltration); the headers of the full-system
+configurations say so ("Demonstration values, not data").
 """
 import argparse
 import csv
@@ -26,6 +27,7 @@ import json
 import os
 import resource
 import sys
+import textwrap
 import time
 from pathlib import Path
 
@@ -517,18 +519,36 @@ NOTES = {
        '# groundwater.pumping -> irrigation.gw_pumped (lag 1). Aquifer\n'
        '# parameters are SYNTHETIC (uniform k, sy, thickness).\n',
     9: EBNOTE, 10: EBNOTE,
-    12: EBNOTE + '# Irrigation river/reservoir sources are stub stores; groundwater is\n'
-        '# wired (pumping). Crop is one spring barley set for all cells\n'
-        '# (synthetic). Quality loads/meteorology are synthetic constants.\n',
 }
-NOTES[16] = NOTES[12] + (
+
+
+def demo_note(extra=''):
+    """The one note of the full-system headers: which values are not data.
+
+    `extra` is one more item appended to the list (the two-way file's
+    floodplain infiltration)."""
+    text = ('Demonstration values, not data: irrigation river/reservoir '
+            'sources are unlimited stores (not wired to the routing '
+            'connector); groundwater is wired (pumping) with uniform aquifer '
+            'values; the crop is one spring barley set for all cells; '
+            'quality loads, meteorology and runoff temperature are '
+            'constants; reservoir evaporation is a constant' + extra + '.')
+    return textwrap.fill(text, width=72, initial_indent='# ',
+                         subsequent_indent='# ',
+                         break_on_hyphens=False) + '\n'
+
+
+NOTES[12] = EBNOTE + demo_note()
+NOTES[16] = EBNOTE + demo_note(
+    '; the floodplain infiltration rate is a constant (%g mm/day)'
+    % INFIL_MM_DAY) + (
     '# Two-way flood (docs/connectors/flood.md): routing hands the\n'
     '# river over at the entry sites (flood.river_request ->\n'
     '# routing.withdrawal_request, routing.withdrawn -> flood.inflow) and gets\n'
     '# the west-edge outflow back at the exit site (flood.returned ->\n'
-    '# routing.injection, lag 1). Floodplain infiltration (%g mm/day,\n'
-    '# SYNTHETIC) -> vic.soil_add_flood next to irrigation -> vic.soil_add_irrigation:\n'
-    '# VIC adds their sum once (cap) and hands the unmet back split in\n'
+    '# routing.injection, lag 1). Floodplain infiltration (%g mm/day) ->\n'
+    '# vic.soil_add_flood next to irrigation -> vic.soil_add_irrigation: VIC\n'
+    '# adds their sum once (cap) and hands the unmet back split in\n'
     '# proportion to what each added (soil_add_unmet_irrigation,\n'
     '# soil_add_unmet_flood), so nothing is handed back twice.\n' % INFIL_MM_DAY)
 

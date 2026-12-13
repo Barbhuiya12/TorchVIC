@@ -15,16 +15,19 @@
 # TORCHVIC_GLOBAL here is benchmarks/isc/isc_vic5_3h_eb.txt (FULL_ENERGY:
 # the crop needs VIC's potential evaporation, OUT_PET, an energy-balance
 # output).
-# Irrigation river/reservoir sources are stub stores; groundwater is
-# wired (pumping). Crop is one spring barley set for all cells
-# (synthetic). Quality loads/meteorology are synthetic constants.
+# Demonstration values, not data: irrigation river/reservoir sources are
+# unlimited stores (not wired to the routing connector); groundwater is
+# wired (pumping) with uniform aquifer values; the crop is one spring
+# barley set for all cells; quality loads, meteorology and runoff
+# temperature are constants; reservoir evaporation is a constant; the
+# floodplain infiltration rate is a constant (10 mm/day).
 # Two-way flood (docs/connectors/flood.md): routing hands the
 # river over at the entry sites (flood.river_request ->
 # routing.withdrawal_request, routing.withdrawn -> flood.inflow) and gets
 # the west-edge outflow back at the exit site (flood.returned ->
-# routing.injection, lag 1). Floodplain infiltration (10 mm/day,
-# SYNTHETIC) -> vic.soil_add_flood next to irrigation -> vic.soil_add_irrigation:
-# VIC adds their sum once (cap) and hands the unmet back split in
+# routing.injection, lag 1). Floodplain infiltration (10 mm/day) ->
+# vic.soil_add_flood next to irrigation -> vic.soil_add_irrigation: VIC
+# adds their sum once (cap) and hands the unmet back split in
 # proportion to what each added (soil_add_unmet_irrigation,
 # soil_add_unmet_flood), so nothing is handed back twice.
 version: 1
