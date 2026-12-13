@@ -714,7 +714,7 @@ class VicWur3GroundwaterConnector(WurConnector):
                   '(tests/test_vicwur_groundwater.py)')
 
     def __init__(self, domain=None, static=None, start_date=None,
-                 mode='exact', period=None, foc=True, well_layer=1,
+                 mode='fixed', period=None, foc=True, well_layer=1,
                  cpr_layer=2, resolution=None, solver=None, sync_steps=3,
                  stage_cap=None, river_exchange=None,
                  exchange_iterations=None, group=None, profile='vicwur3',
