@@ -95,7 +95,7 @@ layers, classes and bands must match the parameter file. Without
 
 A typical spin-up: run a few years ending at a `STATE*` time, then start the
 production run from that file. On a GPU, reading a VIC state file has a known
-problem in 0.4.8 with a workaround ([Known limitations](../about/limitations.md)).
+problem in 0.4.10 with a workaround ([Known limitations](../about/limitations.md)).
 
 ## Outputs from Python
 

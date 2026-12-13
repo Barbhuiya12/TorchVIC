@@ -2,6 +2,9 @@
 over without a graph connection): the coupled ledger nets them as internal,
 an inflow without a sender is a coupled violation, and the local dams'
 copied inflow is kept out of the external inflow."""
+import os
+import re
+
 import pytest
 
 torch = pytest.importorskip('torch')
@@ -96,3 +99,72 @@ def test_dams_booking_declares_the_copied_inflow():
     from torchvic.coupling.connectors import vicwur_dams as D
     src = inspect.getsource(D.VicWurDamsConnector.put_data)
     assert 'X_dup=l_in' in src and 'local_inflow_double_count=l_in' in src
+
+
+def test_coupled_residual_is_the_documented_formula():
+    """docs/WATER_ACCOUNTING.md and the ledger's module doc give
+
+        R_coupled = sum R_m + sent - delivered - dS_buffers
+                    + sum X_out_Q - sum X_in_Q
+
+    Modules that do not close, transfers and buffers that do not cancel:
+    the coupled residual is that sum, term by term."""
+    led = Ledger()
+    bals = dict(
+        a=Balance(P=7.0, I_ext=3.0, ET=2.0, Q_out=6.0, dS=1.5, X_out_Q=4.0,
+                  scale=30.0),
+        b=Balance(I_ext=5.0, Q_out=1.0, E_other=0.5, dS=-0.25, X_in_Q=4.5,
+                  scale=30.0),
+        c=Balance(I_ext=2.0, Q_out=2.5, dS=0.75, X_in_E=1.0, X_dup=0.5,
+                  scale=30.0))
+    rows = [led.check_module(n, 0.0, 86400.0, b)[0] for n, b in bals.items()]
+    sent, delivered, dSb = 3.0, 2.5, 0.25
+    transfers = [Ledger.transfer('a', 'b', 'q', sent, 'm3', 'g', 0.0, 86400.0)
+                 | dict(leg='sent'),
+                 Ledger.transfer('a', 'b', 'q', delivered, 'm3', 'g', 0.0,
+                                 86400.0) | dict(leg='delivered')]
+    row, _ = led.check_coupled(0.0, 86400.0, rows, transfers, dSb)
+    expected = (sum(b.residual() for b in bals.values()) + sent - delivered
+                - dSb + sum(b.X_out_Q for b in bals.values())
+                - sum(b.X_in_Q for b in bals.values()))
+    assert row['residual'] == pytest.approx(expected, abs=1e-12)
+    # the identity of the coupled row holds for the same unbalanced rows
+    lhs = (row['P'] + row['I_boundary'] - row['ET'] - row['Q_boundary']
+           - row['E_boundary'] - row['dS'] + row['duplicate'])
+    assert lhs == pytest.approx(row['residual'] + row['closure'], abs=1e-12)
+
+
+def test_docs_state_the_coupled_residual_with_the_group_terms():
+    """The page names the group terms in the displayed R_coupled formula."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    text = open(os.path.join(os.path.dirname(here), 'docs',
+                             'WATER_ACCOUNTING.md')).read()
+    formula = re.search(r'R_coupled = sum_m R_m[^\n]*\n[^\n]*\n', text)
+    assert formula, 'the Coupled balance formula is missing'
+    assert re.sub(r'\s+', ' ', formula.group(0)).strip() == (
+        'R_coupled = sum_m R_m + sent - delivered - dS_buffers '
+        '+ sum_m X_out_Q - sum_m X_in_Q')
+
+
+def test_documented_release_number_is_the_package_version():
+    """The pages that name the current release (README, landing page,
+    citation, limitations, CITATION.cff) read the package's version."""
+    import torchvic
+    here = os.path.dirname(os.path.abspath(__file__))
+    repo = os.path.dirname(here)
+
+    def text(*parts):
+        return open(os.path.join(repo, *parts)).read()
+
+    v = torchvic.__version__
+    assert re.search(r'^version: %s$' % re.escape(v), text('CITATION.cff'),
+                     re.M)
+    assert '| Release | %s |' % v in text('README.md')
+    assert ('This is the documentation for TorchVIC %s.' % v
+            in text('docs', 'index.md'))
+    assert '\n> %s, GPL-3.0-or-later' % v in text('README.md')
+    citing = text('docs', 'about', 'citing.md')
+    assert '\n> %s, GPL-3.0-or-later' % v in citing
+    assert 'version = {%s},' % v in citing
+    assert text('docs', 'about', 'limitations.md').startswith(
+        '# Known limitations of TorchVIC %s\n' % v)

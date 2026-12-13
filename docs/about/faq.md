@@ -76,7 +76,7 @@ questions about TorchVIC go to the [issue tracker](contact.md).
 
     It writes VIC 5 history and state files, in the layout of VIC 5.1.0's image
     driver, and reads VIC's state files ([Outputs](../guide/outputs.md)). Reading
-    a VIC state file on a GPU has a known problem in 0.4.8, with a workaround
+    a VIC state file on a GPU has a known problem in 0.4.10, with a workaround
     ([Known limitations](limitations.md)).
 
 11. **Does TorchVIC reproduce the bugs of VIC?**

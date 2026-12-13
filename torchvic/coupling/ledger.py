@@ -19,10 +19,12 @@ sends (counted in its Q_out) is either delivered (in the receiver's I_ext) or
 still in transit in the runtime's exchange buffers, so
 
     R_coupled = sum_m R_m + internal_out - internal_in - dS_buffers
+                + sum_m X_out_Q - sum_m X_in_Q
 
 where internal_in is measured at the receiver after spatial mapping and
 dS_buffers from the buffers' own contents: a mapping that loses or creates
-water shows up here.
+water shows up here. X_out_Q and X_in_Q (below) are zero for a module that
+declares no exchange inside its group.
 
 Modules of one group that hand water over without a graph connection (the
 VIC-WUR connectors) declare it in their Balance (X_out_Q, X_in_Q, X_in_E,
