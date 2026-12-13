@@ -365,7 +365,7 @@ def open_stream(global_file, device, dtype, core=None, no_energy=False,
     from ..core import version as core_version
     from ..io import build as image_run
     from ..io.domain import ImageDomain
-    from ..io.forcing import ImageForcing
+    from ..io.forcing import ImageForcing, axis_break
     from ..io.global_param import GlobalParam
     from ..io.params import ImageParams
     from ..parallel import preread
@@ -409,6 +409,13 @@ def open_stream(global_file, device, dtype, core=None, no_energy=False,
             refused.append('SNOW_STEPS_PER_DAY %d with a forcing of %d '
                            'records a day: VIC stops on this' % (snow_spd,
                                                                  spd_f))
+        # an axis with a hole has no records-a-day count (see case.load)
+        gap = axis_break(times) if refused else None
+        if gap:
+            refused[:] = [
+                'the forcing\'s time axis is not one regular step, so it has '
+                'no records-a-day count: %s (a missing file or hole in the '
+                'data, or files listed out of time order)' % gap]
     cal = gp.get('CALENDAR')
     if cal is not None:
         fcal = C._forcing_calendar(times)
