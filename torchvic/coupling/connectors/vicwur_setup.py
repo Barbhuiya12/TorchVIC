@@ -24,6 +24,7 @@ import warnings
 import numpy as np
 import torch
 
+from ..spec import CouplingError
 from ...vicwur import params as P
 from ...vicwur import forcing as F
 from ...vicwur import wateruse as WU
@@ -251,6 +252,9 @@ def modules(global_path, case, group='vicwur', nsteps=None, device='cpu',
     'groundwater' member (profile vicwur3, the VIC-WUR 3.0 MODFLOW
     coupling) and VIC's gwrecharge view. GWM without `groundwater` is
     refused: the GWM soil is asked for by the groundwater member."""
+    if mode not in ('exact', 'fixed'):
+        raise CouplingError("vicwur_setup.modules: mode is 'exact' or "
+                            "'fixed', not %r" % (mode,))
     g = P.parse_global(global_path)
     inp = P.load_vicwur_inputs(global_path, device='cpu')
     grid = inp.grid

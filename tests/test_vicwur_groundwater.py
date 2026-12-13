@@ -281,6 +281,11 @@ def test_registration_and_plan():
             profile='vicwur3', domain=dict(lat=[0.0, 0.0625], lon=[0.0, 0.0]),
             static={}, start_date='2003-07-01', group='tv4reg')
         assert isinstance(c, VicWur3GroundwaterConnector)
+        # fixed is the default of every VIC-WUR connector
+        assert c.period == 'day' and not c.exact
+        c = registry.get('groundwater').make(
+            profile='vicwur3', domain=dict(lat=[0.0, 0.0625], lon=[0.0, 0.0]),
+            static={}, start_date='2003-07-01', group='tv4reg2', mode='exact')
         assert c.period == 'month' and c.exact
     o = Options(routing=True, force_routing=True, wateruse=True,
                 local_with=True, nonrenew_with=True, groundwater=True)
