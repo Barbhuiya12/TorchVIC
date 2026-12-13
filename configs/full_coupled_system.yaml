@@ -15,9 +15,11 @@
 # TORCHVIC_GLOBAL here is benchmarks/isc/isc_vic5_3h_eb.txt (FULL_ENERGY:
 # the crop needs VIC's potential evaporation, OUT_PET, an energy-balance
 # output).
-# Irrigation river/reservoir sources are stub stores; groundwater is
-# wired (pumping). Crop is one spring barley set for all cells
-# (synthetic). Quality loads/meteorology are synthetic constants.
+# Demonstration values, not data: irrigation river/reservoir sources are
+# unlimited stores (not wired to the routing connector); groundwater is
+# wired (pumping) with uniform aquifer values; the crop is one spring
+# barley set for all cells; quality loads, meteorology and runoff
+# temperature are constants; reservoir evaporation is a constant.
 version: 1
 run: {device: auto, dtype: float64}
 modules:
