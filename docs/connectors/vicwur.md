@@ -20,7 +20,8 @@ join one phase group and run on the `vicwur3` VIC core.
   abstraction, EFR, irrigation, crops, land use and the MODFLOW coupling, with
   inputs from a VIC-WUR global file.
 * Use `exact` mode ([Modes](#modes)) to compare with the compiled VIC-WUR and
-  `fixed` mode (default) for the corrected model.
+  `fixed` mode (default) for the model with the defects listed under
+  [Modes](#modes) corrected (the local dams excepted).
 * Do not use it when the lumped irrigation connector is enough: see
   [Irrigation](irrigation.md), which remains available alongside
   `vicwur_irrigation`.
@@ -139,8 +140,8 @@ argument of
 file, or per connector (for example `exact` on `vicwur_dams` and `vicwur_efr`,
 `mode` on `vicwur_landuse` and on `groundwater` with the `vicwur3` profile).
 
-* **`fixed`** (default). Corrects the upstream defects listed below. Use it
-  unless the aim is a comparison with the compiled VIC-WUR.
+* **`fixed`** (default). Corrects the upstream defects listed in the table
+  below. Use it unless the aim is a comparison with the compiled VIC-WUR.
 * **`exact`**. Reproduces the C code of VIC-WUR 3.0 including its quirks. Use
   it to compare with the compiled VIC-WUR.
 
@@ -154,6 +155,16 @@ Defects corrected in `fixed` mode:
 | dam demand uses the dam cell's area for every service cell and a calendar-indexed month count | the service cell's area and a month-aligned step count |
 | the fcanopy share of rain is lost as throughfall on a leafless vegetated tile | the rain passes and water is conserved |
 | a losing river's aquifer exchange is added to the cell's inflow whatever the river holds, so routed discharge can go negative | solved in the routing sweep (slot `river_exchange`), taken from the water in the reach; see [Groundwater](groundwater.md) |
+
+Not corrected in `fixed` mode: the local dams. A fraction of the cell's runoff
+enters the local dams' storage (`inflow_frac`) while the whole runoff is still
+routed to the river, and the dams' release is not written back to the router,
+so the inflow is held twice and local water use can draw from the copy. Both
+modes behave the same here. The connector declares the copy (`X_dup`, reported
+as `duplicate` in the coupled ledger row and as `detail_local_inflow_double_count`
+in the dams' row), which keeps it out of the reported external inflow but does
+not remove it from the water the model holds: with local dams the `fixed` model
+does not conserve water by that amount.
 
 Opt-in (a choice of model behaviour, not a correction): `vicwur_nonrenew` with
 `return_to='aquifer'` returns the unused part of the pumped water to the aquifer
