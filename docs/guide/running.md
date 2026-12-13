@@ -43,7 +43,7 @@ which only makes the default explicit.
 | `--exact-math` | CPU verification mode: glibc `pow`/`exp`/`sqrt` at threshold sites, as VIC gets them ([Differences from VIC](../differences.md)) |
 | `--sample-data DIR` | what `${VIC_SAMPLE_DATA}` in the global file resolves to (default `$TORCHVIC_SAMPLE_DATA`) |
 | `--progress` | a progress bar over the time loop (`pip install -e .[progress]`) |
-| `--quiet` | print only the summary and the files written |
+| `--quiet` | print only the summary and the files written (a run that cannot write its history still says so, on stderr) |
 
 `torchvic --version`, `torchvic run --help`.
 

@@ -133,3 +133,23 @@ def test_contiguous_ranges_are_balanced_by_weight():
 def test_study_files_are_refused():
     with pytest.raises(SystemExit):
         run_sharded(SimpleNamespace(input='s.yaml', gpus=2))
+
+
+def test_quiet_sharded_run_still_says_that_no_history_is_written(tmp_path,
+                                                                 capsys):
+    """RESULT_DIR names a variable that is not set: the run goes on without
+    history and, under --quiet, says so on stderr (it is not progress)."""
+    keep = [ln for ln in open(_global(tmp_path, 'unused')).read().splitlines()
+            if ln.split()[:1] not in (['RESULT_DIR'], ['STATENAME'])
+            and not ln.startswith('STATE')]
+    g = os.path.join(str(tmp_path), 'unset_result_dir.txt')
+    with open(g, 'w') as fh:
+        fh.write('\n'.join(keep + ['RESULT_DIR ${UNSET_RESULTS_VAR}/out'])
+                 + '\n')
+    capsys.readouterr()
+    assert cli.main(['run', g, '--device', 'cpu', '--gpus', '2', '--quiet',
+                     '--core', '5.0.1', '--steps', '4']) == 0
+    cap = capsys.readouterr()
+    assert cap.err.count('history NOT written') == 1
+    assert 'UNSET_RESULTS_VAR' in cap.err
+    assert 'history NOT written' not in cap.out

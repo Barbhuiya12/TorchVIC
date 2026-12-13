@@ -54,7 +54,10 @@ the ordering (both ascending).
 ([Quick start](quickstart.md)).
 
 **`history NOT written: RESULT_DIR ... names an environment variable that is not
-set`**: give `--out DIR` or set the variable.
+set`**: give `--out DIR` or set the variable. The run itself goes on (with
+`--gpus N` too) and exits with status 0; no history files are written. The
+message is on stdout, and on stderr under `--quiet`, so a batch job's error log
+keeps it.
 
 ## The run starts but
 
