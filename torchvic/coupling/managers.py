@@ -11,6 +11,7 @@ import os
 
 import torch
 
+from ..core import ordered as _ordered
 from .spec import CouplingError, unit_dimension, unit_factor
 
 
@@ -166,7 +167,10 @@ class Mapping(object):
             c[k] = (self.s.to(vol_s.device), self.t.to(vol_s.device),
                     self.f.to(vol_s.device, vol_s.dtype))
         s_, t_, f_ = c[k]
-        return out.index_add_(0, t_, vol_s[s_] * f_)
+        # in the CPU's order on every device: a CUDA index_add_ adds with
+        # atomics, so a target with three or more sources would differ in
+        # the last bits from run to run (core/ordered.py)
+        return _ordered.index_add_(out, 0, t_, vol_s[s_] * f_)
 
 
 class SpatialMapper(object):

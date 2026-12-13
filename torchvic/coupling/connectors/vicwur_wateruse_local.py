@@ -32,6 +32,7 @@ import torch
 
 from ..connector import Balance, ComputeError
 from ..spec import CouplingError, VarSpec
+from ...core import ordered as _ordered
 from ...model.routing_cascade import _div
 from ...vicwur import wateruse as WU
 from ...vicwur import wateruse_remote as WR
@@ -328,9 +329,9 @@ class VicWurWateruseLocalConnector(WurConnector):
             self.acc('smag', sum((s.dams.storage.abs().sum() * M3
                                   for s in self.dams.lsets.values()),
                                  self.zero()))
-        dl = torch.zeros(len(self._spans), dtype=torch.float64,
-                         device=A.device).index_add_(0, self._lvl, A[6]) \
-            * STEP_S
+        dl = _ordered.index_add_(
+            torch.zeros(len(self._spans), dtype=torch.float64,
+                        device=A.device), 0, self._lvl, A[6]) * STEP_S
         z = torch.zeros_like(dl)
         G.add('ring_in', torch.where(dl > 0, dl, z).sum())
         G.add('ring_out', torch.where(dl < 0, -dl, z).sum())
