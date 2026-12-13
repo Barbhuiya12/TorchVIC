@@ -259,8 +259,19 @@ class WaterUseConnector(Connector):
         wcr = common.fraction_layers(o['wcr_fract'], mx, 'wcr_fract')
         if wcr is None:
             wcr = getattr(soil, 'w_crit_mm', None)
-            wcr = mx * 0.7 * 0.5 if wcr is None else wcr.to(dev, dt)
-            wcr = common.critical_from_params(d, dev, dt, mx, wcr)
+            src = "the case's w_crit_mm"
+            if wcr is None:
+                wcr, src = mx * 0.7 * 0.5, None
+            else:
+                wcr = wcr.to(dev, dt)
+            got = common.critical_from_params(d, dev, dt, mx, None)
+            if got is not None:
+                wcr, src = got, 'Wcr_FRACT of the parameter file'
+            if src is None:
+                context.say('irrigation: PLACEHOLDER critical moisture '
+                            '(0.35 of max_moist): the case has no Wcr_FRACT '
+                            'and no w_crit_mm; give `wcr_fract` for real '
+                            'demand')
         wfc = common.fraction_layers(o['wfc_fract'], mx, 'wfc_fract')
         if wfc is None:
             wfc = wcr / 0.7          # VIC: Wcr = 0.7 Wfc (the image driver

@@ -43,24 +43,31 @@ Connection inputs, received from other modules:
 | `root_depth` | `crop.root_depth` (cell), optional | m | rooting depth from the crop connector; layers whose top lies above it are rooted |
 | `gw_pumped` | `groundwater.pumping` (cell), only with `groundwater: true`, `lag: 1` | m3 | water the wells delivered |
 
-Configuration inputs:
+Configuration inputs. The default column is the value the connector uses when
+the option is not given.
 
-| input | file or variable | unit | meaning |
-|---|---|---|---|
-| irrigated tiles | `irrigated_tiles` | none | tiles of the cell that are irrigated |
-| irrigated fraction | `irrigated_fraction` (file and variable) | none | irrigated fraction of the cell; demand arises there |
-| season window | `season` with `start_doy`, `end_doy` | day of year | calendar growing season |
-| critical point | `Wcr_FRACT` in the parameter file, or `wcr_fract` | none | critical point Wcr of the rooted layers |
-| field capacity | `wfc_fract` (default Wcr / 0.7) | none | field capacity Wfc of the rooted layers |
-| other sectors | `other` with `demand_mm_per_day` | mm per day | demand of municipal, energy, manufacturing and livestock use |
-| consumption fraction | `consumption` (per other sector) | none | share of the withdrawal that is consumed |
-| conveyance loss | `conveyance_loss` | none | conveyance loss |
-| groundwater fraction | `gw_fraction` | none | share of the demand taken from groundwater |
-| source stores | `river_store_m3`, `res_store_m3`, `gw_store_m3` | m3 | water held by each source (unlimited by default) |
-| interval | `interval_days` | day | exchange interval (one day by default) |
-| allocation | `allocation` | none | `priority` or `proportional` |
-| fallback | `fallback` | none | on by default; groundwater and surface water serve each other's shortfall |
-| loss return | `loss_return` | none | `river` (default) or `soil` |
+| input | file or variable | unit | default | meaning |
+|---|---|---|---|---|
+| irrigated tiles | `irrigated_tiles` | none | all tiles of the cell | tiles of the cell that are irrigated |
+| irrigated fraction | `irrigated_fraction` (file and variable) | none | the cover fraction of the irrigated tiles | irrigated fraction of the cell; demand arises there |
+| season window | `season` with `start_doy`, `end_doy` | day of year | open all year (1 to 366) | calendar growing season |
+| critical point | `wcr_fract`, else `Wcr_FRACT` in the parameter file, else the case's `w_crit_mm` | none | placeholder 0.35 of the layer's maximum moisture, announced in the run log | critical point Wcr of the rooted layers; the order and the error cases are under [Demand](#demand) |
+| field capacity | `wfc_fract` | none | Wcr / 0.7 | field capacity Wfc of the rooted layers |
+| irrigation efficiency | `efficiency` | none | 0.7 | application efficiency of irrigation water; the demand is the soil's requirement divided by the efficiency times (1 minus the conveyance loss); the engine keeps the efficiency between 0.05 and 1 |
+| conveyance loss | `conveyance_loss` (irrigation); `other.conveyance_loss` (per other sector) | none | 0.1 | share of the withdrawal lost in conveyance |
+| groundwater fraction | `gw_fraction` (irrigation); `other.gw_fraction` (per other sector) | none | 0.0 | share of the demand taken from groundwater |
+| other sectors | `other` with `demand_mm_per_day` | mm per day | no other sector | demand of municipal, energy, manufacturing and livestock use |
+| consumption fraction | `other.consumption` (per other sector) | none | 0.2 | share of the delivered water (the withdrawal less the conveyance loss) that is consumed |
+| source stores | `river_store_m3`, `res_store_m3`, `gw_store_m3` | m3 | unlimited (1e30 m3 each) | water held by each source |
+| interval | `interval_days` | day | 1 | exchange interval |
+| allocation | `allocation` | none | `priority` | `priority` or `proportional` |
+| fallback | `fallback` | none | on | groundwater and surface water serve each other's shortfall |
+| loss return | `loss_return` | none | `river` | `river` or `soil` |
+
+The efficiency, conveyance loss, groundwater fraction and consumption defaults
+are model options, not data: they are the same for every cell and every
+sector. Set them for the region studied, as the example below does for the
+first two; the sources in [Data sources](#data-sources) give values.
 
 ## Config block
 
@@ -119,12 +126,31 @@ season is a day-of-year window (`season` with `start_doy` and `end_doy`), or it
 comes from the [crop connector](crop.md): `crop.crop_active` linked to
 `irrigation.season`. The rooted layers are those with roots in the irrigated
 tiles; `crop.root_depth` linked to `irrigation.root_depth` adds the layers
-whose top lies above the crop's rooting depth. Wcr is read from the parameter
-file (`Wcr_FRACT`) or set with `wcr_fract`; Wfc is Wcr / 0.7 or set with
-`wfc_fract`. The other sectors (municipal, energy, manufacturing, livestock)
-are given through `other` as demand arrays (`demand_mm_per_day`), each with a
+whose top lies above the crop's rooting depth. Wcr and Wfc are set as
+described below. The other sectors (municipal, energy, manufacturing,
+livestock) are given through `other` as demand arrays (`demand_mm_per_day`), each with a
 consumption fraction, a conveyance loss and a groundwater fraction
-(`consumption`, `conveyance_loss`, `gw_fraction`).
+(`other.consumption`, `other.conveyance_loss`, `other.gw_fraction`; defaults
+0.2, 0.1 and 0.0, see [Inputs](#inputs)).
+
+Wcr, in mm, comes from the first of these that exists:
+
+1. `wcr_fract` in the connector's configuration, a fraction of the layer's
+   maximum moisture (one number, or one per layer).
+2. `Wcr_FRACT` of the case's parameter file, times the layer's maximum
+   moisture.
+3. The critical moisture the case's soil carries (`w_crit_mm`, in mm), when it
+   has one.
+4. A placeholder, 0.35 of the layer's maximum moisture. The run log then says
+   once, at initialisation, `irrigation: PLACEHOLDER critical moisture (0.35 of
+   max_moist)`. The demand rests on a number that is not data; give `wcr_fract`
+   or a parameter file with `Wcr_FRACT` for real demand.
+
+A case without a parameter table goes on to the next source. A parameter table
+that is there but fails to read, or whose `Wcr_FRACT` has a shape that does not
+match the soil (cells by layers, or layers by cells), stops the run with an
+error; it is not replaced by the next source. Wfc is `wfc_fract` times the layer's maximum
+moisture when given, else Wcr / 0.7 (VIC has Wcr = 0.7 Wfc).
 
 ### Allocation
 
@@ -249,6 +275,10 @@ Verification page. A test whose sample data is absent is skipped
   receives, the return of `soil_unmet` to the leftover store, VIC-only cells
   unchanged, and restart equal to the continuous run. The crop connector's
   tests are in the same file.
+* `tests/test_conn_critical_moisture.py` tests where Wcr comes from (the order
+  above), that the placeholder is announced once and only when nothing else
+  exists, and that a parameter table that fails to read or has the wrong shape
+  stops the run. It uses a stub driver, so it needs no sample data.
 
 
 ## Next step

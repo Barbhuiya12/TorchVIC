@@ -60,16 +60,19 @@ def fraction_layers(frac, max_moist, what):
 
 def critical_from_params(driver, device, dtype, max_moist, default):
     """Wcr in mm [cell, layer] from the parameter file's Wcr_FRACT when the
-    case has one, else `default`."""
-    try:
-        par = getattr(driver, 'par', None)          # a streamed case
-        par = par if par is not None else driver.case.par
-        wcr = par.critical_moisture()[0]
-        wcr = torch.as_tensor(np.asarray(wcr), dtype=dtype, device=device)
-        if wcr.shape == max_moist.shape:
-            return wcr
-        if wcr.dim() == 2 and wcr.T.shape == max_moist.shape:
-            return wcr.T.contiguous()
-    except Exception:                                    # noqa: BLE001
-        pass
-    return default
+    case has one, else `default`. A driver without a parameter table (a
+    streamed case without `par`, a keyword driver) gives `default`; an error
+    while reading a table that is there is raised, not replaced by it."""
+    par = getattr(driver, 'par', None)              # a streamed case
+    if par is None:
+        par = getattr(getattr(driver, 'case', None), 'par', None)
+    if par is None:
+        return default
+    wcr = par.critical_moisture()[0]
+    wcr = torch.as_tensor(np.asarray(wcr), dtype=dtype, device=device)
+    if wcr.shape == max_moist.shape:
+        return wcr
+    if wcr.dim() == 2 and wcr.T.shape == max_moist.shape:
+        return wcr.T.contiguous()
+    raise CouplingError('Wcr_FRACT of the parameter file has shape %s, the '
+                        'soil %s' % (tuple(wcr.shape), tuple(max_moist.shape)))
