@@ -142,6 +142,61 @@ def test_hanasaki_schedule_hand_cases():
                                cc * k * Rp + (1 - cc) * I[0], rtol=1e-12)
 
 
+def _documented_release(Iy, Qenv, Dy, Dm, irrigation=True):
+    """R'_m as the module docstring states the Hanasaki rule (scalar)."""
+    Ib = max(Iy - Qenv, 0.0)
+    if not irrigation or Dy <= 0:
+        return Qenv + Ib
+    if Dy > Ib:
+        return Qenv + Ib * Dm / Dy
+    return Qenv + Ib + Dm - Dy
+
+
+def test_hanasaki_release_branch_with_environmental_flow():
+    # I_y = 10, Q_env = 3 -> I_b = 7; D_y = 8 > I_b, so the ratio branch
+    # applies although D_y < I_y: 3 + 7 * 6 / 8.  Reading the threshold as
+    # D_y >= I_y would give the other branch, 10 + 6 - 8 = 8.
+    from torchvic.reservoir.system import hanasaki_release
+    t = lambda v: torch.tensor(v, dtype=F64)
+    r = hanasaki_release(t([[7.0]]), t([[8.0]]), t([[6.0]]), t([[3.0]]))
+    assert float(r) == 8.25
+    assert float(r) != 8.0
+
+
+def test_hanasaki_release_matches_documented_formula():
+    from torchvic.reservoir.system import hanasaki_release
+    rows = [(Iy, Qe, Dy, Dm, irr)
+            for Iy in (10.0, 4.0) for Qe in (0.0, 3.0, 12.0)
+            for Dy in (0.0, 2.0, 4.0, 7.0, 8.0, 10.0, 12.0)
+            for Dm in (0.0, 3.0, 6.0, 20.0) for irr in (True, False)]
+    col = lambda i: torch.tensor([[r[i]] for r in rows], dtype=F64)
+    Ib = (col(0) - col(1)).clamp(min=0)
+    irr = torch.tensor([r[4] for r in rows])
+    got = hanasaki_release(Ib, col(2), col(3), col(1), irr)[:, 0].numpy()
+    want = np.array([_documented_release(*r) for r in rows])
+    np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-13)
+    # Q_env = 0: the formula of Hanasaki et al. (2006) as published
+    for (Iy, Qe, Dy, Dm, ir), g in zip(rows, got):
+        if Qe == 0.0 and ir and Dy > 0:
+            paper = Iy * Dm / Dy if Dy >= Iy else Iy + Dm - Dy
+            assert g == pytest.approx(paper, rel=1e-12, abs=1e-13)
+
+
+def test_hanasaki_schedule_with_environmental_flow():
+    # engine path: I_y = 10, Q_env = 3, D_y = 8 (I_b = 7 < D_y): month with
+    # D_m = 6 releases k (3 + 7 * 6 / 8) = 8.25 k
+    I = np.full((1, 12), 10.0)
+    Dm = np.array([[2, 4, 6, 8, 10, 12, 14, 12, 10, 8, 6, 4.0]])
+    assert Dm.mean() == 8.0
+    cap = 0.85 * 10.0 * 365.25 * 86400 * 2.0                    # c = 1.7
+    r, res = mk([1], [cap], irrigation=[True], q_env=[3.0], inflow_clim=I,
+                demand_clim=Dm, init_frac=0.85)
+    k = float(res.storage) / (0.85 * cap)
+    want = k * np.array([_documented_release(10.0, 3.0, 8.0, d) for d in Dm[0]])
+    np.testing.assert_allclose(res.sched[0].numpy(), want, rtol=1e-12)
+    assert res.sched[0, 2].item() == pytest.approx(8.25 * k, rel=1e-12)
+
+
 def test_hanasaki_learns_climatology_online_then_operates():
     r, res = mk([1], [1e9], rule=RULE_HANASAKI, init_frac=0.5)
     assert not bool((res.n_years > 0).all())
