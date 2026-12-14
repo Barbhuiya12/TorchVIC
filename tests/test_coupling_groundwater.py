@@ -270,6 +270,23 @@ def test_restart_is_the_continuous_run(device, tmp_path):
         c.ledger.totals('groundwater'), rel=0, abs=1e-6)
 
 
+def test_restart_carries_the_solver_state():
+    # the inner solve lengths a stiff step lengthened are part of the
+    # restart, as the continuous run keeps them
+    m = _run(3, 'cpu')
+    m.initialize()
+    c = _gw(m)
+    c.model.k_in, c.model.k_in_steady = 400, 800
+    blob = c.save_state()
+    c.model.k_in, c.model.k_in_steady = 50, 50
+    c.load_state(blob)
+    assert (c.model.k_in, c.model.k_in_steady) == (400, 800)
+    del blob['solver']                      # a checkpoint of an older release
+    c.model.k_in = 50
+    c.load_state(blob)
+    assert c.model.k_in == 50
+
+
 def test_a_failed_step_changes_nothing():
     gw = dict(aquifer=dict(k=1.0, sy=0.1, thickness=30.0),
               solver=dict(outer_maximum=1, inner_maximum=1))
