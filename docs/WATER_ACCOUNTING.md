@@ -130,6 +130,26 @@ per check.
 
 ## Outputs
 
-`output.ledger: true` writes `ledger.csv` (one row per module and interval)
-and `run_report.json` (backends that ran, timing of compute / validate /
-ledger / commit, totals per module, warnings) to `output.dir`.
+`output.ledger: true` (with `ledger.enabled: true`) writes to `output.dir`:
+
+* `ledger.csv`: one row per module and interval, with the balance terms, the
+  group exchange terms (`X_out_Q`, `X_in_Q`, `X_in_E`, `X_dup`), the
+  element-wise check (`cell_worst`, `cell_residual_mm`, `cell_tolerance_mm`:
+  the worst element, its residual and its tolerance in mm, empty for a
+  module that reports no per-element terms) and the `detail_*` values the
+  connector reports;
+* `coupled.csv`: one row per checked interval of the coupled domain, with the
+  residual `R_c` and its tolerance, the water sent (`internal_sent`) and
+  delivered (`internal_delivered`) between the modules, the change of the
+  water held in the exchange buffers over the interval (`dS_buffers`), and
+  the boundary terms (`Q_boundary`, `I_boundary`, `E_boundary`, `duplicate`,
+  `closure`);
+* `transfers.csv`: every transfer between modules, one row per leg
+  (`sent` or `delivered`) with its amount in m3;
+* `run_report.json`: backends that ran, timing of compute / validate /
+  ledger / commit, totals per module, warnings.
+
+Every run writes `ledger.csv`, `coupled.csv` and `transfers.csv`. A run
+with no coupled row or no transfer between modules (a single module, for
+example) writes the header of that file only, so the files of an earlier run in the same
+directory are replaced, never left beside the new `ledger.csv`.

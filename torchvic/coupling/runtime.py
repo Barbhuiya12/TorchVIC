@@ -6,7 +6,8 @@ transactional step that advances them together.
     m.initialize()
     m.run()                       # or m.step() interval by interval
     m.save_checkpoint('ck.pt')
-    m.finalize()                  # history, ledger.csv, run_report.json
+    m.finalize()                  # history, ledger.csv, coupled.csv,
+                                  # transfers.csv, run_report.json
     out = m.outputs('vic')        # VIC's per-step outputs, as torchvic.run
 
 A step (one base tick of the TimeManager) is a transaction:
@@ -1164,8 +1165,15 @@ class TorchVIC(object):
         if o.get('ledger', True) and o.get('dir') and \
                 self.runtime.ledger_on:
             os.makedirs(o['dir'], exist_ok=True)
-            paths.append(self.runtime.ledger.write_csv(
-                os.path.join(o['dir'], 'ledger.csv')))
+            L = self.runtime.ledger
+            # all three files, every run: a file with no rows holds its
+            # header only, so that no file of an earlier run stays in the
+            # directory next to the ledger of this one
+            paths.append(L.write_csv(os.path.join(o['dir'], 'ledger.csv')))
+            paths.append(L.write_coupled_csv(
+                os.path.join(o['dir'], 'coupled.csv')))
+            paths.append(L.write_transfers_csv(
+                os.path.join(o['dir'], 'transfers.csv')))
             p = os.path.join(o['dir'], 'run_report.json')
             with open(p, 'w') as fh:
                 json.dump(self.runtime.report(), fh, indent=1, default=str)

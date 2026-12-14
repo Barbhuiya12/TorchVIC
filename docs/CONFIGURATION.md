@@ -54,10 +54,13 @@ m.initialize(); m.run(); m.finalize()
 
 ## Outputs
 
-A run writes to `output.dir`: VIC's history streams, `ledger.csv` and
-`run_report.json`. `output.history` and `output.ledger` switch the first two
-on or off. A checkpoint is written every `checkpoint.every` steps to
-`checkpoint.path`.
+A run writes to `output.dir`: VIC's history streams, `ledger.csv`,
+`coupled.csv`, `transfers.csv` and `run_report.json` (the ledger files are
+described in [Water accounting](WATER_ACCOUNTING.md)). `output.history`
+switches the history streams; `output.ledger` switches `ledger.csv`,
+`coupled.csv`, `transfers.csv` and `run_report.json` (they are also off when
+`ledger.enabled` is false). A checkpoint is written every `checkpoint.every`
+steps to `checkpoint.path`.
 
 ## Technical details
 
@@ -130,7 +133,8 @@ checkpoint:
   restart_from: null      # start from this checkpoint
   w3_restart: false       # VIC-WUR exact: on restart keep only what VIC-WUR's state file holds
 output:
-  dir: results            # VIC history streams, ledger.csv, run_report.json
+  dir: results            # history streams, ledger.csv, coupled.csv,
+                          # transfers.csv, run_report.json
   history: true
   ledger: true
 ```
