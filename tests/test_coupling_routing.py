@@ -496,6 +496,42 @@ def test_reservoir_restart_and_rollback_cross_a_month_boundary(tmp_path):
         assert torch.equal(getattr(ea, k), getattr(eng, k)), k
 
 
+def test_reservoir_connector_load_state_resets_the_month_of_a_learning_dam():
+    """load_state, like the engine's load_state_dict, gives a dam whose
+    climatology is incomplete no operational-year month (-1), also for a state
+    saved with the month of an empty plan (1); a complete climatology keeps
+    its month."""
+    net, gauges, area, table = network(nt=24)
+    dams, rk, cells = reservoir_config(net)
+    learn = {k: v for k, v in rk.items() if not k.endswith('_clim')}
+
+    def build(opts):
+        mods = dict(reservoir=dict(connector='reservoir', dams=dams, **opts))
+        return run_river('cpu', net, gauges, area, table, modules=mods,
+                         routing_kw=dict(reservoirs='reservoir',
+                                         site_cells=[7])).initialize()
+
+    def saved(m):
+        blob = m.connector('reservoir').save_state()
+        blob['engine'] = {k: v.clone() for k, v in blob['engine'].items()}
+        return blob
+    a = build(learn)
+    a.run(until=3 * DAY)
+    blob = saved(a)
+    assert not bool((blob['engine']['n_years'] > 0).all(1).any())
+    blob['engine']['op_month'][:] = 1                 # the earlier format
+    b = build(learn)
+    b.connector('reservoir').load_state(blob)
+    assert b.connector('reservoir').engine.op_month.tolist() == [-1, -1]
+    c = build(rk)                                     # prescribed: complete
+    c.run(until=3 * DAY)
+    blob = saved(c)
+    blob['engine']['op_month'][:] = torch.tensor([7, 3])
+    d = build(rk)
+    d.connector('reservoir').load_state(blob)
+    assert d.connector('reservoir').engine.op_month.tolist() == [7, 3]
+
+
 # ---------------------------------------------------------------------------
 # water quality and temperature
 # ---------------------------------------------------------------------------

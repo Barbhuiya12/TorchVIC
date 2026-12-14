@@ -285,7 +285,9 @@ class Reservoirs:
             self.clim_dem = torch.as_tensor(np.asarray(pd), device=dev, dtype=dt_).expand(R, 12).clone()
         self.sched = z(R, 12)                    # target release m3/s by calendar month
         self.k = z(R)
-        self.op_month = torch.zeros(R, dtype=torch.long, device=dev)
+        # operational-year start month; -1 until a schedule is planned from a
+        # complete climatology
+        self.op_month = torch.full((R,), -1, dtype=torch.long, device=dev)
         self.month = torch.zeros((), dtype=torch.long, device=dev)
         self.led, self.led_last = z(len(_LEDGER), R), z(len(_LEDGER), R)
         self.snap = z(2, R)                      # (raw inflow, request) at month start
@@ -293,7 +295,8 @@ class Reservoirs:
         self.ctl = z(R, 4)                       # this month's (target, tgt frac, have clim, active)
         self._views()
         self.last['storage'] = self.storage.clone()
-        self._plan(torch.ones(R, dtype=torch.bool, device=dev))
+        # a schedule exists at once only for a prescribed, complete climatology
+        self._plan((self.n_years > 0).all(1))
         self._refresh(0)
 
     def _views(self):
@@ -313,6 +316,15 @@ class Reservoirs:
     def load_state_dict(self, sd):
         for k in self._STATE:
             getattr(self, k).copy_(sd[k].to(self.dev))
+        self.settle()
+
+    def settle(self):
+        """After the state tensors are loaded: a reservoir whose climatology
+        is incomplete has no operational-year month (-1), and the per-month
+        columns the step reads are refreshed.  A state saved before the first
+        schedule was planned from a learned climatology holds the month left by
+        the empty plan (1) there, which would hold back the first real plan."""
+        self.op_month.masked_fill_(~(self.n_years > 0).all(1), -1)
         self._refresh(int(self.month))
 
     def save(self, path):
@@ -347,9 +359,9 @@ class Reservoirs:
 
     def _start_mask(self, month):
         have = (self.n_years > 0).all(1)
-        # first time a climatology exists, plan immediately
-        fresh = have & (self.sched.abs().sum(1) == 0)
-        return (have & (self.op_month == month)) | fresh
+        # the first time a complete climatology exists (op_month still -1),
+        # plan immediately; afterwards at the start of the operational year
+        return have & ((self.op_month == month) | (self.op_month < 0))
 
     def _plan(self, mask):
         """Hanasaki target schedule for reservoirs in `mask` (see module doc)."""
