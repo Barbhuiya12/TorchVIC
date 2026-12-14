@@ -31,6 +31,7 @@ Methods
 """
 import math
 
+import numpy as np
 import torch
 
 from ..model import lanes as lanes_mod
@@ -174,43 +175,82 @@ class StateView(object):
 class DALedger(object):
     """Water added to (+) or removed from (-) the model states by analyses.
 
-    Each entry holds, per member and cell, the increment the analysis asked
-    for (`requested`, mm) and the one that entered the states after the
-    constraints (`realised`, mm; soil layers summed plus SWE), so
-    `clipped = realised - requested` is the constraint's share. For the
-    domain balance an analysis is an external flux: use
-    `external_m3(i)` (ensemble-mean volume, m3) as I_ext of the step the
-    analysis follows. The state change of every member equals its realised
-    increment exactly (tests/test_ensemble_da.py)."""
+    Each entry holds, per member, the volume the analysis asked for
+    (`requested_m3`) and the one that entered the states after the
+    constraints (`realised_m3`, m3), so `clipped_m3 = realised - requested`
+    is the constraint's share. A volume is the depth increment of a cell
+    (mm, soil layers summed plus SWE) times the cell's land area
+    (`area_m2`, m2: the domain area times the land fraction, as in the
+    coupled water balance), summed over the cells; it is formed per cell
+    before the sum, so it does not depend on `keep_cells`. For the domain
+    balance an analysis is an external flux: use `external_m3(i)`
+    (ensemble-mean volume, m3) as I_ext of the step the analysis follows.
+    The state change of every member equals its realised increment exactly
+    (tests/test_ensemble_da.py).
+
+    keep_cells=True also keeps the per-member, per-cell depths of the
+    entry (`requested`, `realised` [member, cell], `d_moist`
+    [member, cell, layer], `d_swe` [member, cell], mm), and `clipped_mm(i)`
+    gives their difference. With keep_cells=False only the volumes and the
+    summed absolute clipped depth are kept, which is what a domain with many
+    cells needs; a depth summed over cells has no unit that means anything,
+    so it is never stored."""
 
     def __init__(self, area_m2=None, keep_cells=True):
+        if area_m2 is None and not keep_cells:
+            raise ValueError('keep_cells=False needs area_m2: the volumes '
+                             'are formed per cell before the cells are summed')
         self.area = area_m2
         self.keep_cells = keep_cells
         self.entries = []
 
+    def _m3(self, x):
+        """[member, cell, ...] depth, mm -> [member, ...] volume, m3."""
+        a = self.area.to(x.device, x.dtype)
+        a = a.reshape((1, -1) + (1,) * (x.dim() - 2))
+        return (x / 1000.0 * a).sum(1)
+
     def record(self, time, requested, realised, d_moist, d_swe, variables):
+        requested, realised = requested.detach(), realised.detach()
+        d_moist, d_swe = d_moist.detach(), d_swe.detach()
         e = dict(time=time, variables=list(variables),
-                 requested=requested.detach(), realised=realised.detach(),
-                 d_moist=d_moist.detach(), d_swe=d_swe.detach())
-        if not self.keep_cells:
-            e['requested'] = e['requested'].sum(1)
-            e['realised'] = e['realised'].sum(1)
-            e['d_moist'] = e['d_moist'].sum(1)
-            e['d_swe'] = e['d_swe'].sum(1)
+                 clipped_abs_mm=(realised - requested).abs().sum())
+        if self.area is not None:
+            e['requested_m3'] = self._m3(requested)
+            e['realised_m3'] = self._m3(realised)
+            e['d_moist_m3'] = self._m3(d_moist)
+            e['d_swe_m3'] = self._m3(d_swe)
+        if self.keep_cells:
+            e.update(requested=requested, realised=realised,
+                     d_moist=d_moist, d_swe=d_swe)
         self.entries.append(e)
         return len(self.entries) - 1
 
     def clipped_mm(self, i):
+        """[members, cells] depth the constraints took from the request, mm."""
         e = self.entries[i]
+        if 'realised' not in e:
+            raise ValueError('the cells of this ledger were not kept '
+                             '(keep_cells=False); use clipped_m3')
         return e['realised'] - e['requested']
+
+    def clipped_mm_abs(self, i):
+        """Sum over members and cells of |clipped depth|, mm."""
+        return float(self.entries[i]['clipped_abs_mm'])
+
+    def _volume(self, i, key):
+        e = self.entries[i]
+        if key not in e:
+            raise ValueError('volumes need the cell areas (area_m2)')
+        return e[key]
+
+    def clipped_m3(self, i):
+        """[members] net volume the constraints took from the request, m3."""
+        return self._volume(i, 'realised_m3') - self._volume(i, 'requested_m3')
 
     def member_m3(self, i):
         """[members] net water volume added to each member, m3."""
-        r = self.entries[i]['realised']
-        if r.dim() == 1:
-            return r
-        return (r / 1000.0 * self.area.to(r.device, r.dtype)).sum(1) \
-            if self.area is not None else r.sum(1)
+        return self._volume(i, 'realised_m3')
 
     def external_m3(self, i):
         """Ensemble-mean net volume added by analysis i, m3 (+ source)."""
@@ -225,7 +265,7 @@ class DALedger(object):
                 time=e['time'], term='da_increment',
                 external_m3=float(m.mean()), member_min_m3=float(m.min()),
                 member_max_m3=float(m.max()),
-                clipped_mm_abs=float(self.clipped_mm(i).abs().sum())))
+                clipped_mm_abs=self.clipped_mm_abs(i)))
         return out
 
 
@@ -295,6 +335,8 @@ class Assimilator(object):
     inflation multiplicative prior covariance inflation (>= 1)
     max_local_obs  the most observations a LETKF cell uses (nearest)
     lower     'zero' or 'resid': lower moisture bound
+    keep_cells  keep the per-cell increments in the ledger (False: only the
+              per-member volumes, m3, which are the same in both modes)
     """
 
     def __init__(self, ens, layers=(0,), swe=False, method='enkf',
@@ -315,6 +357,13 @@ class Assimilator(object):
         c = ens.case
         self.area = c.batch.cell_area[:ens.nc].detach() \
             if torch.is_tensor(getattr(c.batch, 'cell_area', None)) else None
+        # the model's depths are per unit of land: the volume of a cell is
+        # area x frac x depth, the convention of the coupled water balance
+        frac = getattr(getattr(c, 'dom', None), 'frac', None)
+        if self.area is not None and frac is not None:
+            self.area = self.area * torch.as_tensor(
+                np.asarray(frac, dtype=np.float64)[:ens.nc],
+                dtype=self.area.dtype, device=self.area.device)
         self.lat = c.batch.latitude[:ens.nc]
         self.lon = c.batch.longitude[:ens.nc]
         self.ledger = DALedger(self.area, keep_cells)
@@ -453,7 +502,7 @@ class Assimilator(object):
             time, req_tot.reshape(n, nc), real_tot.reshape(n, nc),
             d_real.reshape(n, nc, nl), d_swe.reshape(n, nc), names)
         info = dict(entry=i, external_m3=self.ledger.external_m3(i),
-                    clipped_mm=float(self.ledger.clipped_mm(i).abs().sum()),
+                    clipped_mm=self.ledger.clipped_mm_abs(i),
                     spread_prior=float(X.std(0).mean()),
                     spread_post=float(self.matrix(new).std(0).mean()))
         return new, info

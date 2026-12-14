@@ -7,8 +7,9 @@ import torch
 
 import _paths                                           # noqa: E402
 from torchvic import case                               # noqa: E402
-from torchvic.ensemble import (Assimilator, Ensemble,   # noqa: E402
-                               ForcingPerturbation, StateView, gaspari_cohn)
+from torchvic.ensemble import (Assimilator, DALedger,  # noqa: E402
+                               Ensemble, ForcingPerturbation, StateView,
+                               gaspari_cohn)
 
 WG = _paths.WG_FULL
 CPU = torch.device('cpu')
@@ -17,15 +18,17 @@ CUDA = torch.cuda.is_available()
 
 
 # ---- a synthetic ensemble (no model run) ----------------------------------
-def _fake(n, nc, nl=3, maxm=1e9, lat=None):
+def _fake(n, nc, nl=3, maxm=1e9, lat=None, area=None, frac=None):
     ens = types.SimpleNamespace(n=n, nc=nc)
     ens.case = types.SimpleNamespace(
         mosaic=None,
+        dom=types.SimpleNamespace(frac=frac),
         soil=types.SimpleNamespace(
             max_moist=torch.full((n * nc, nl), maxm, dtype=F64),
             resid_moist=torch.zeros(n * nc, nl, dtype=F64)),
         batch=types.SimpleNamespace(
-            cell_area=torch.full((nc,), 1e6, dtype=F64),
+            cell_area=torch.full((nc,), 1e6, dtype=F64) if area is None
+            else area,
             latitude=torch.linspace(30, 31, nc, dtype=F64) if lat is None
             else lat,
             longitude=torch.zeros(nc, dtype=F64)))
@@ -147,6 +150,120 @@ def test_constraints_and_ledger_account_for_every_millimetre():
     assert abs(A.ledger.member_m3(0).mean().item() - row['external_m3']) < 1e-6
     # the input state is untouched
     assert torch.equal(st['moist'], moist)
+
+
+# obs targets of the layer-0 soil moisture, mm, in the four cells: 95 is above
+# the 80 mm maximum (the upper bound clips, depth removed from the request),
+# -40 is below zero (the lower bound clips, depth added to the request)
+TARGETS = dict(upper=(95., 95., 95., 95.), both=(95., 95., -40., -40.))
+
+
+def _volume_case(keep_cells, area, frac=None, targets=TARGETS['upper']):
+    """One analysis on a synthetic ensemble where the constraints clip."""
+    n, nc = 30, 4
+    ens = _fake(n, nc, maxm=80.0, area=area, frac=frac)
+    g = torch.Generator().manual_seed(3)
+    moist = 40.0 + 30.0 * torch.rand(n * nc, 3, generator=g, dtype=F64)
+    swe = 0.05 * torch.rand(n * nc, generator=g, dtype=F64)           # m
+    st = _state(moist, swe)
+    A = Assimilator(ens, layers=(0, 1, 2), swe=True, method='etkf',
+                    keep_cells=keep_cells)
+    obs = [A.obs_soil_moisture(torch.arange(nc),
+                               torch.tensor(targets, dtype=F64), 0.5,
+                               layers=[0]),
+           A.obs_swe(torch.arange(nc), torch.zeros(nc, dtype=F64), 2.0)]
+    new, info = A.analysis(st, obs, time='t0')
+    v0, v1 = StateView(ens, st), StateView(ens, new)
+    dmm = ((v1.moist_cell().sum(1) + v1.swe_cell())
+           - (v0.moist_cell().sum(1) + v0.swe_cell())).reshape(n, nc)
+    return A, info, dmm
+
+
+_AREA = torch.tensor([4.0e6, 1.0e6, 2.5e7, 9.0e6], dtype=F64)
+_CASES = [(frac, t) for frac in (None, [1.0, 0.5, 0.25, 0.8])
+          for t in ('upper', 'both')]
+
+
+@pytest.mark.parametrize('frac,targets', _CASES)
+def test_ledger_volumes_are_the_same_with_and_without_the_cells(frac, targets):
+    area = _AREA
+    land = area if frac is None else area * torch.tensor(frac, dtype=F64)
+    out = {}
+    for keep in (True, False):
+        A, info, dmm = _volume_case(keep, area, frac, TARGETS[targets])
+        # the state change of every member, mm, times the land area of the
+        # cell, m3: what the analysis added to the model
+        want = (dmm / 1000.0 * land).sum(1)
+        m = A.ledger.member_m3(0)
+        assert m.shape == want.shape
+        assert float((m - want).abs().max()) < 1e-9 * float(want.abs().max())
+        assert abs(info['external_m3'] - float(want.mean())) \
+            < 1e-9 * abs(float(want.mean()))
+        row = A.ledger.rows()[0]
+        assert abs(row['member_min_m3'] - float(want.min())) < 1e-6
+        assert abs(row['member_max_m3'] - float(want.max())) < 1e-6
+        out[keep] = (info['external_m3'], row['clipped_mm_abs'],
+                     info['clipped_mm'], A.ledger.clipped_m3(0), A)
+    assert out[True][1] > 0                                   # clipping bit
+    # the mode only decides whether the cells are kept
+    assert out[True][:3] == pytest.approx(out[False][:3], rel=1e-12)
+    # clipped_m3: the same in both modes ...
+    c_true, c_false = out[True][3], out[False][3]
+    assert c_true.shape == c_false.shape == (30,)
+    tol = 1e-12 * float(out[True][4].ledger.member_m3(0).abs().max())
+    assert float((c_true - c_false).abs().max()) <= tol
+    # ... and, where the cells are kept, the depth the constraints took from
+    # the request of every cell times the land area of the cell, summed
+    cmm = out[True][4].ledger.clipped_mm(0)
+    assert cmm.shape == (30, 4)
+    want = (cmm / 1000.0 * land).sum(1)
+    assert float((c_true - want).abs().max()) < 1e-9 * float(want.abs().max())
+    assert float(c_true.abs().max()) > 0
+
+
+@pytest.mark.parametrize('frac', [None, [1.0, 0.5, 0.25, 0.8]])
+def test_clipping_of_both_signs_does_not_cancel_in_the_summed_depth(frac):
+    # cells 0-1 are clipped down (obs above the maximum), cells 2-3 up (obs
+    # below zero), so members carry both signs
+    area = _AREA
+    A, info, _ = _volume_case(True, area, frac, TARGETS['both'])
+    c = A.ledger.clipped_mm(0)                           # [member, cell], mm
+    assert bool((c > 0).any()) and bool((c < 0).any())
+    assert bool(((c > 0).any(1) & (c < 0).any(1)).any())  # both in one member
+    absolute = float(c.abs().sum())
+    # a signed sum cancels: over all entries, and over the cells of a member
+    assert absolute > abs(float(c.sum()))
+    assert absolute > float(c.sum(1).abs().sum())
+    # the summary is the sum of |clipped| in both modes, not |sum of clipped|
+    assert A.ledger.clipped_mm_abs(0) == pytest.approx(absolute, rel=1e-12)
+    assert info['clipped_mm'] == pytest.approx(absolute, rel=1e-12)
+    B, infob, _ = _volume_case(False, area, frac, TARGETS['both'])
+    assert B.ledger.clipped_mm_abs(0) == pytest.approx(absolute, rel=1e-12)
+    assert B.ledger.rows()[0]['clipped_mm_abs'] \
+        == pytest.approx(absolute, rel=1e-12)
+    assert infob['clipped_mm'] == pytest.approx(absolute, rel=1e-12)
+
+
+def test_clipped_depth_needs_the_cells_and_clipped_volume_does_not():
+    area = _AREA
+    A, _, _ = _volume_case(True, area, None, TARGETS['both'])
+    B, _, _ = _volume_case(False, area, None, TARGETS['both'])
+    assert A.ledger.clipped_mm(0).shape == (30, 4)        # kept: [member, cell]
+    with pytest.raises(ValueError, match='clipped_m3'):
+        B.ledger.clipped_mm(0)                            # not kept: refused
+    assert B.ledger.clipped_m3(0).shape == (30,)          # volume is kept
+
+
+def test_ledger_without_cell_areas_gives_no_volume():
+    with pytest.raises(ValueError):
+        DALedger(None, keep_cells=False)
+    L = DALedger(None, keep_cells=True)
+    z = torch.zeros(2, 3, dtype=F64)
+    L.record('t', z, z, z.unsqueeze(-1), z, ['moist0'])
+    with pytest.raises(ValueError):
+        L.member_m3(0)
+    with pytest.raises(ValueError):
+        L.clipped_m3(0)
 
 
 def test_no_pack_is_created_where_a_member_has_none():
