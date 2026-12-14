@@ -20,12 +20,22 @@ A step (one base tick of the TimeManager) is a transaction:
   3. validate        the connector's own checks, then the ledger: each
                      module's balance and the coupled domain's
   4. commit          all of them, or -- if anything raised, a check failed
-                     or the balance did not close -- none: every connector,
-                     buffer, ledger row and the clock stay where they were,
-                     and StepRejected says why
+                     or the balance did not close before this point --
+                     none: every connector, buffer, ledger row and the clock
+                     stay where they were (the day-coupled connectors, which
+                     commit each day inside VIC's compute, are brought back
+                     to the window's start), and StepRejected says why
+                     (any other exception is raised as it is)
 
 Commit swaps references (the proposal's device tensors become the accepted
-state); nothing is copied. Exchanged fields stay on the device; the ledger
+state); nothing is copied. The clock moves when the last commit is done. An
+exception after that (a checkpoint that cannot be written, the deferred
+ledger check) leaves the committed step, the day-coupled connectors with it,
+as it is. A commit that itself raises leaves the clock where it was and
+brings the day-coupled connectors back, but the connectors whose commit had
+already run stay committed: undoing them needs their state from before the
+step, which the step does not keep (a speculative window does, as a whole).
+Exchanged fields stay on the device; the ledger
 brings its sums to the host once per check (ledger.check_every: 1 checks
 before every commit; N > 1 batches the checks of N steps, which then detect
 a violation at the check point but cannot roll back what was committed).
@@ -462,8 +472,7 @@ class Runtime(object):
             try:
                 return self._step(t, due)
             except StepRejected as e:
-                for cp in self._couplers:
-                    cp.rollback()
+                self._rollback_couplers(t)
                 if attempt == 0 and getattr(e, 'retry', False):
                     # a connector's optimistic (no-host-read) result turned
                     # out unusable: the step committed nothing (no proposal,
@@ -472,9 +481,28 @@ class Runtime(object):
                              % (t, '; '.join(e.problems)))
                     continue
                 raise
+            except BaseException:
+                # any other failure (a host read of a device flag, the
+                # ledger, a mapping, a commit) ends the step like a
+                # rejected one
+                self._rollback_couplers(t)
+                raise
             finally:
                 self._couplers = []
                 self._redo = False
+
+    def _rollback_couplers(self, t):
+        """The day-coupled connectors, which commit each day inside VIC's
+        compute and so run a window ahead of the clock until the step
+        commits, back to the window's start -- while the step has not
+        committed. Once the clock has moved past `t` the step stands, the
+        day-coupled connectors with VIC, the buffers and the ledger rows, and
+        an exception after it (a checkpoint that cannot be written, the
+        deferred ledger check) does not take them back."""
+        if self.time.t != t:
+            return
+        for cp in self._couplers:
+            cp.rollback()
 
     def _step(self, t, due):
         proposals, contexts, staged, transfers = {}, {}, {}, []

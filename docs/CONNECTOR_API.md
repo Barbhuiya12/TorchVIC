@@ -196,7 +196,9 @@ and the coming steps' precipitation buffer -- on the GPU into the captured
 graphs' own buffers, so the window keeps its graphs. The result is, bit for
 bit, the run with one-day VIC windows exchanging at every boundary
 (`tests/test_coupling_daily.py`). The day-coupled modules commit day by day inside the window
-and are restored from a snapshot if the step is rejected.
+and are restored from a snapshot if the step ends before it has committed
+(rejected, or any exception); once the step has committed, an exception after
+it (a checkpoint that cannot be written) leaves them with VIC and the clock.
 
 Vegetation (`lai`) still changes at window boundaries (a whole window's
 per-step series may be given ahead).

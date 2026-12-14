@@ -53,11 +53,20 @@ transaction:
 3. **validate**: each connector's own checks, then the ledger (each module's
    balance, the coupled domain's balance);
 4. **commit**: all connectors, buffers, ledger rows and the clock advance
-   together; if anything raised or failed, nothing does (`StepRejected` lists
-   why).
+   together; if anything raised or failed before that, nothing does
+   (`StepRejected` lists why for a rejected step; any other exception is
+   raised as it is, and the day-coupled connectors, which commit inside VIC's
+   compute, are brought back to the window's start).
 
 Commit swaps references: the proposal's device tensors become the accepted
-state, so exchanged fields stay on the device.
+state, so exchanged fields stay on the device. The clock moves when the last
+commit is done; an exception after that (a checkpoint that cannot be written,
+the deferred ledger check) leaves the committed step as it is, the
+day-coupled connectors with it. A commit that itself raises leaves the clock
+where it was and brings the day-coupled connectors back, but the connectors
+whose commit had already run stay committed: undoing them needs their state
+from before the step, which the step does not keep (a speculative window
+keeps it for the window as a whole).
 
 ## Multi-rate exchange
 
