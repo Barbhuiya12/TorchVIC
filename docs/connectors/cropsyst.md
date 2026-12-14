@@ -89,7 +89,7 @@ With nitrogen on (backend of the `crop` connector only; `vicwur_cropsyst` refuse
 * **Soil layers.** The engine takes its layer count from the `soil` option and VIC from `NLAYER`; VIC-CropSyst uses 17 layers. Its wilting-point floor below the top layer is the hook `wpwp_floor` of `vicwur_cropsyst`.
 * **Crop properties in VIC** (`vicwur_cropsyst`, option `hooks`): the daily LAI replaces the vegetation library value on crop tiles (hook `lai`); canopy evaporation of crop tiles can be handed to CropSyst (hook `canopy_evap`).
 * **Nitrogen** (optional): crop nitrogen and the soil nitrate and ammonium of each layer, with residue mineralisation, nitrification, denitrification, crop uptake, and the fertiliser and tillage operations of the management files.
-* **Irrigation**: demand when the soil water depletion exceeds the allowable depletion (by default from the irrigation technology table) or the water stress index exceeds its tolerance; losses of the applied water from the table or a mechanistic evaporation and runoff model; a scheme for VIC-WUR's irrigation component (`scheme: cropsyst` of `vicwur_irrigation`).
+* **Irrigation**: demand when the soil water depletion exceeds the allowable depletion (by default from the irrigation technology table) or the water stress index exceeds its tolerance; losses of the applied water from the table or a mechanistic evaporation and runoff model; a scheme for VIC-WUR's irrigation component (`scheme: cropsyst` of `vicwur_irrigation`). The scheme decides irrigation only inside a season window, by default March to October (`window: {first_month: 3, last_month: 10}`, the upstream hard-coded limit); outside it no irrigation is applied. For crops irrigated in November to February (rabi wheat, boro rice, southern-hemisphere summer crops) set the window, for example `window: {first_month: 1, last_month: 12}`.
 * **Orchards and perennial fruit crops** with canopy architecture (apple), and **forage clipping** (alfalfa hay).
 
 The coupling is daily: with sub-daily or energy-balance VIC runs the crop steps once per day.
@@ -100,7 +100,7 @@ Two defects of upstream VIC-CropSyst are corrected by default. Each has an optio
 
 | upstream behaviour | default (`fixed`) | `exact` |
 |---|---|---|
-| the mechanistic irrigation runoff divides mm water contents by 100, as if the top layer were 100 mm thick, giving NaN where the water content exceeds porosity | divides by the top-layer thickness, which must be given (`ro_mode='fixed'`) | keeps the NaN (`ro_mode='exact'`) |
+| the mechanistic irrigation runoff divides mm water contents by 100, as if the top layer were 100 mm thick, giving NaN where the water content exceeds porosity | divides by the top-layer thickness, which must be given (`ro_mode='fixed'`) | keeps the upstream formula, which gives NaN for such water contents (`ro_mode='exact'`); in the `vicwur_irrigation` scheme the NaN runoff is then set to 0, so the scheme's runoff differs from the compiled reference there |
 | clipping removes a canopy portion that it may not remove and loses it (neither yield, residue nor standing) | the portion stays on the plant (`clip_mode='fixed'`) | loses it (`clip_mode='exact'`) |
 
 ### Setting up
