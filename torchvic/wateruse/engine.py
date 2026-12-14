@@ -217,6 +217,13 @@ class WaterUseEngine:
         river_avail: [N] m3 override when no router is given.
         """
         c, dt, dev, N = self.cfg, self.dt_, self.dev, self.N
+        n_site = self.n_site
+        if router is not None and self.n_site:
+            n_site = int(getattr(router, "n_site", self.n_site))
+            if self.n_site > n_site:
+                raise ValueError(
+                    f"site_of_cell refers to site {self.n_site - 1} but the router "
+                    f"has only {n_site} sites")
         prop = c.allocation == "proportional"
         zero = torch.zeros(N, dtype=dt, device=dev)
         # -- demands ---------------------------------------------------------
@@ -281,7 +288,7 @@ class WaterUseEngine:
             got["res"] = got["res"] * ratio(res.withdraw(rq).to(dt), rq).unsqueeze(-1)
         if router is not None and self.n_site:
             rq_c = _ssum(got["riv"])
-            rq_s = torch.zeros(self.n_site, dtype=dt, device=dev).index_add_(
+            rq_s = torch.zeros(n_site, dtype=dt, device=dev).index_add_(
                 0, self.site_c, torch.where(self.has_site, rq_c, zero))
             dl_s = router.withdraw(rq_s).to(dt)
             rs = ratio(dl_s, rq_s)
@@ -308,7 +315,7 @@ class WaterUseEngine:
         river_ret = ret_o_river + irr_river                       # m3 injected
         inj_c = torch.where(self.has_site, river_ret, zero)
         if router is not None and self.n_site:
-            inj_s = torch.zeros(self.n_site, dtype=dt, device=dev).index_add_(
+            inj_s = torch.zeros(n_site, dtype=dt, device=dev).index_add_(
                 0, self.site_c, inj_c)
             router.inject(inj_s)
         # -- soil ----------------------------------------------------------------
