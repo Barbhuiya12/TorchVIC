@@ -337,6 +337,14 @@ Every aquifer field is a scalar, a list with one value per cell, or `{file, var,
 centres, nearest neighbour). The fields are `k` (m/d), `sy`, `ss`, `thickness` (m), `top` (m), and
 `depth_to_water` or `head0`.
 
+A value that is not finite is an input error: a NetCDF fill value (read as NaN) or a NaN in a list stops the
+run at initialisation with the field, the source and the first cell. A NaN conductivity would otherwise give its
+cell zero conductance on every face, and a NaN storage term would end in a non-convergence that blames the
+solver. The engine applies the same rule to the active cells of its grid (`k11`, `k33` when there is more than
+one layer, `ss`, `sy` of cells with convertible storage, top, bottom and the start head) and also refuses
+negative `k`, negative `ss`, `sy` outside 0 to 1, a negative thickness and a zero thickness in a convertible
+cell. As in MODFLOW 6, the data of inactive cells (`idomain` 0) are not used: a NaN there is ignored.
+
 A field that is not given takes a default value: `k` 1 m/d, `sy` 0.1, `ss` 1e-5, `thickness` 50 m, `top` 0 m,
 `depth_to_water` 5 m, and drains 2 m below the surface. These default values are not regional data. When none
 of `k`, `sy` and `thickness` is given, the run reports the defaults in its log and says that they are not

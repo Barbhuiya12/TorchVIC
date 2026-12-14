@@ -199,6 +199,123 @@ def test_latlon_geometry_and_disu():
         assert pairs[(m, n)] == w
 
 
+# ---------------------------------------------------------------------------
+# aquifer data: non-finite and non-physical values are refused on active cells
+# (named field and cell) and ignored on inactive cells, as MODFLOW 6 does
+def _fields(nlay=1, nr=4, nc=4):
+    botm = np.stack([np.full((nr, nc), 10.0 * (nlay - k - 1))
+                     for k in range(nlay)])
+    return dict(k=np.full((nlay, nr, nc), 2.0),
+                sy=np.full((nlay, nr, nc), 0.1),
+                ss=np.full((nlay, nr, nc), 1e-5),
+                top=np.full((nr, nc), 10.0 * nlay), botm=botm)
+
+
+def _build(f, idomain=None, icelltype=1, strt=5.0, **kw):
+    nlay, nr, nc = f['k'].shape
+    g = Grid.dis(nlay, nr, nc, 100.0, 100.0, f['top'], f['botm'],
+                 idomain=idomain)
+    return GroundwaterModel(g, k11=f['k'], icelltype=icelltype, sy=f['sy'],
+                            ss=f['ss'], strt=strt, **kw)
+
+
+@pytest.mark.parametrize('field,cell', [('k', (0, 1, 2)), ('sy', (0, 3, 0)),
+                                        ('ss', (0, 2, 2))])
+def test_nonfinite_parameter_on_an_active_cell_is_refused(field, cell):
+    f = _fields()
+    f[field][cell] = np.nan
+    with pytest.raises(ValueError) as e:
+        _build(f)
+    msg = str(e.value)
+    assert field in msg and 'not finite' in msg
+    assert str(cell) in msg                       # (layer, row, col)
+
+
+def test_nonfinite_geometry_on_an_active_cell_is_refused():
+    f = _fields()
+    f['botm'][0, 1, 1] = np.nan
+    with pytest.raises(ValueError, match='bottom.*not finite'):
+        _build(f)
+    f = _fields()
+    f['top'][2, 3] = np.nan
+    with pytest.raises(ValueError, match='top.*not finite'):
+        _build(f)
+
+
+def test_nonfinite_start_head_on_an_active_cell_is_refused():
+    f = _fields()
+    strt = np.full((1, 4, 4), 5.0)
+    strt[0, 2, 1] = np.nan
+    with pytest.raises(ValueError, match='strt.*not finite'):
+        _build(f, strt=strt)
+
+
+@pytest.mark.parametrize('field,value,word', [('k', -1.0, 'k11'),
+                                              ('ss', -1e-5, 'ss'),
+                                              ('sy', 1.5, 'sy'),
+                                              ('sy', -0.1, 'sy')])
+def test_nonphysical_parameter_on_an_active_cell_is_refused(field, value,
+                                                            word):
+    f = _fields()
+    f[field][0, 0, 3] = value
+    with pytest.raises(ValueError, match=word):
+        _build(f)
+
+
+def test_thickness_of_an_active_convertible_cell_must_be_positive():
+    f = _fields()
+    f['botm'][0, 2, 2] = 10.0                     # zero thickness
+    with pytest.raises(ValueError, match='thickness'):
+        _build(f)
+    f['botm'][0, 2, 2] = 12.0                     # negative thickness
+    with pytest.raises(ValueError, match='thickness'):
+        _build(f, icelltype=0)
+    # a zero-thickness confined cell is a hole, not an error
+    f['botm'][0, 2, 2] = 10.0
+    _build(f, icelltype=0)
+
+
+def test_nan_in_the_dry_inactive_column_of_a_multilayer_grid_is_ignored():
+    # idomain 0 outside a mask, with NaN stored there: the active cells must
+    # solve exactly as if the inactive column held finite data
+    def run(nan):
+        f = _fields(nlay=2, nr=3, nc=3)
+        idom = np.ones((2, 3, 3), int)
+        idom[:, 1, 1] = 0
+        if nan:
+            f['botm'][:, 1, 1] = np.nan
+            f['k'][:, 1, 1] = np.nan
+            f['sy'][:, 1, 1] = np.nan
+            f['ss'][:, 1, 1] = np.nan
+            f['top'][1, 1] = np.nan
+        m = _build(f, idomain=idom, icelltype=[1, 0], strt=15.0)
+        m.set_recharge(1e-3)
+        r = m.step(1.0)
+        return r, m.h[m.ibound > 0].clone()
+    r0, h0 = run(False)
+    r1, h1 = run(True)
+    assert r0.converged and r1.converged
+    assert torch.isfinite(h1).all()
+    assert torch.equal(h0, h1)
+
+
+def test_nonfinite_data_of_an_inactive_cell_does_not_touch_the_active_ones():
+    # a single layer: an inactive cell with NaN k/sy has no conductance to
+    # its neighbours and the rest of the grid is unchanged
+    def run(nan):
+        f = _fields(nr=3, nc=5)
+        idom = np.ones((1, 3, 5), int)
+        idom[0, 1, 2] = 0
+        if nan:
+            f['k'][0, 1, 2] = np.nan
+            f['sy'][0, 1, 2] = np.nan
+        m = _build(f, idomain=idom, strt=7.0)
+        m.set_recharge(1e-3)
+        m.step(1.0)
+        return m.h[m.ibound > 0].clone()
+    assert torch.equal(run(False), run(True))
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA')
 def test_gpu_matches_cpu_and_graph_matches_eager():
     out = {}

@@ -161,11 +161,15 @@ class GroundwaterModel:
         self.clx1, self.clx2, self.wx = t(grid.clx1), t(grid.clx2), t(grid.wx)
         self.cly1, self.cly2, self.wy = t(grid.cly1), t(grid.cly2), t(grid.wy)
         self.idomain = torch.as_tensor(grid.idomain > 0, device=self.device)
-        # saturated vertical conductance (calc_condsat -> vcond, sat = 1)
+        self._check_aquifer_data()
+        # saturated vertical conductance (calc_condsat -> vcond, sat = 1;
+        # a zero denominator gives no conductance, as in vcond)
         if L > 1:
             b1 = (1.0 * self.thk[:-1]) * 0.5 / self.k33[:-1]
             b2 = (1.0 * self.thk[1:]) * 0.5 / self.k33[1:]
-            self.condsat_z = self.area[:-1] / (b1 + b2)
+            den = b1 + b2
+            self.condsat_z = torch.where(
+                den != 0, self.area[:-1] / den, torch.zeros_like(den))
         else:
             self.condsat_z = torch.zeros((0, R, C), device=self.device,
                                          dtype=dtype)
@@ -212,6 +216,7 @@ class GroundwaterModel:
         # state
         self.ibound = torch.where(self.idomain, 1, 0).to(torch.int8)
         h0 = self.top.clone() if strt is None else arr(strt)
+        self._require_finite('strt', h0, self.idomain)
         self.h = torch.where(self.idomain, h0, torch.full_like(h0, self.hdry))
         self.time = 0.0
         self.kstp = 0
@@ -222,6 +227,67 @@ class GroundwaterModel:
         self.evt = None               # EVT arrays per column
 
     # ---------------------------------------------------------- inputs
+    @staticmethod
+    def _where(bad):
+        """'n cell(s), first (layer, row, col) = (k, i, j)' of a bool mask."""
+        idx = torch.nonzero(bad)
+        k, i, j = (int(v) for v in idx[0])
+        return (f'{len(idx)} cell(s), first (layer, row, col) = '
+                f'({k}, {i}, {j}), 0-based')
+
+    def _require_finite(self, name, v, cells):
+        bad = cells & ~torch.isfinite(v)
+        if bad.any():
+            raise ValueError(f'groundwater: {name} is not finite in '
+                             f'{self._where(bad)}; give every active cell a '
+                             f'value or set its idomain to 0')
+
+    def _check_aquifer_data(self):
+        """Refuse non-finite and non-physical data of the active cells and
+        ignore that of the inactive ones, as MODFLOW 6 does.
+
+        A NaN transmissivity makes the face conductance exactly 0 (the
+        test ``t1 * t2 > 0`` is False), so a cell with a fill value in K
+        silently becomes an isolated bucket; a NaN Sy or Ss enters the
+        matrix and the run ends in a misleading non-convergence. Inactive
+        cells keep their finite data; a non-finite value there (the usual
+        encoding outside a mask) is replaced by a neutral finite one so that
+        the vertical conductance ``area / (b1 + b2)`` stays finite.
+        """
+        act, inact = self.idomain, ~self.idomain
+        geo = inact & ~(torch.isfinite(self.top) & torch.isfinite(self.bot))
+        self.top = torch.where(geo, torch.ones_like(self.top), self.top)
+        self.bot = torch.where(geo, torch.zeros_like(self.bot), self.bot)
+        self.thk = self.top - self.bot
+        for name in ('k11', 'k33', 'ss', 'sy'):
+            v = getattr(self, name)
+            setattr(self, name, torch.where(
+                inact & ~torch.isfinite(v), torch.ones_like(v), v))
+        vert = self.shape[0] > 1
+        conv = act & self.conv
+        sy_on = act & self.iconv
+        for name, v, cells in (('top', self.top, act),
+                               ('bottom', self.bot, act),
+                               ('k11', self.k11, act),
+                               ('k33', self.k33, act if vert else None),
+                               ('ss', self.ss, act),
+                               ('sy', self.sy, sy_on)):
+            if cells is not None:
+                self._require_finite(name, v, cells)
+        for name, bad, want in (
+                ('thickness', act & (self.thk < 0), 'not negative'),
+                ('thickness', conv & (self.thk <= 0),
+                 'positive in a convertible cell'),
+                ('k11', act & (self.k11 < 0), 'not negative'),
+                ('k33', act & (self.k33 < 0) if vert else None,
+                 'not negative'),
+                ('ss', act & (self.ss < 0), 'not negative'),
+                ('sy', sy_on & ((self.sy < 0) | (self.sy > 1)),
+                 'in [0, 1]')):
+            if bad is not None and bad.any():
+                raise ValueError(f'groundwater: {name} must be {want}; '
+                                 f'{self._where(bad)}')
+
     def _nodes(self, cells):
         if isinstance(cells, (tuple, list)) and len(cells) == 3:
             k, i, j = (np.asarray(c, np.int64) for c in cells)

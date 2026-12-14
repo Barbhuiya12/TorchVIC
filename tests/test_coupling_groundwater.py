@@ -170,6 +170,47 @@ def test_recharge_discharge_storage_close(device):
     assert abs(cp['residual']) <= cp['tolerance']
 
 
+def test_nonfinite_aquifer_values_are_refused_with_field_and_cell():
+    from torchvic.coupling.spec import CouplingError
+    k = np.full(N, 2.0)
+    k[7] = np.nan                                    # one fill value
+    with pytest.raises(CouplingError) as e:
+        _run(2, gw=dict(aquifer=dict(k=k, sy=0.1,
+                                     thickness=30.0))).initialize()
+    msg = str(e.value)
+    assert 'k is not finite at 1 of %d cells' % N in msg
+    assert 'first at cell 7' in msg
+    sy = np.full(N, 0.1)
+    sy[[3, 4]] = np.nan
+    with pytest.raises(CouplingError, match='sy is not finite at 2 of'):
+        _run(2, gw=dict(aquifer=dict(k=1.0, sy=sy,
+                                     thickness=30.0))).initialize()
+
+
+def test_nonfinite_value_in_an_aquifer_file_is_refused(tmp_path):
+    xr = pytest.importorskip('xarray')
+    from torchvic.coupling.spec import CouplingError
+    d = _domain()
+    lat = np.unique(d['lat'])
+    lon = np.unique(d['lon'])
+    kk = np.full((len(lat), len(lon)), 2.0)
+    kk[2, 3] = np.nan                                # _FillValue read as NaN
+    path = str(tmp_path / 'k.nc')
+    xr.Dataset({'hk': (('lat', 'lon'), kk)},
+               coords=dict(lat=lat, lon=lon)).to_netcdf(path)
+    gw = dict(aquifer=dict(k=dict(file=path, var='hk'), sy=0.1,
+                           thickness=30.0))
+    with pytest.raises(CouplingError) as e:
+        _run(2, gw=gw).initialize()
+    assert 'k is not finite at 1 of %d cells' % N in str(e.value)
+    assert 'hk in' in str(e.value) and path in str(e.value)
+    kk[2, 3] = 2.0                                   # the same file, filled
+    xr.Dataset({'hk': (('lat', 'lon'), kk)},
+               coords=dict(lat=lat, lon=lon)).to_netcdf(path + '.2')
+    gw['aquifer']['k'] = dict(file=path + '.2', var='hk')
+    _run(2, gw=gw).run()
+
+
 def test_runoff_is_not_routed_twice_rule():
     cfg = dict(modules=dict(vic={}, groundwater={}, routing={}),
                connections=[
