@@ -173,6 +173,10 @@ The depth of `mixed` differs from the float64 depth by the float32 rounding of t
 Per interval, in m3: `R = I_ext - Q_out - dS` with `I_ext` = runoff + inflow handed over, `Q_out` = open-edge outflow and `dS` = change of depth x cell area, summed over the grid.
 The ledger also reports `clamp`, the water created when a negative depth is reset (0 with the wet/dry limiter).
 `R` closes to float64 round-off for `float64` and `mixed` (`tests/test_flood_gpu.py`).
+On the engine backend, in one-way and in two-way mode, the ledger books the sources the engine added, so the connector also checks every interval that the rain and the inflow the runtime handed over equal what the engine added. In two-way mode the handed rain includes `infiltration_unmet`, which goes back onto the floodplain as rain.
+The tolerance is `max(1e-9, 4 eps)` times the larger of 1 m3 and the handed rain + handed inflow + stored volume at the interval start, with `eps` the machine epsilon of the engine's precision: 1e-9 for `float64` and `mixed`, 4.8e-7 for `float32` (the engine books the rates as stored in float32, so the sum differs from the handed volume by up to eps/2 of it).
+A larger difference rejects the step with both volumes in the message.
+The engine takes no rain on cells whose DEM value is the nodata value (-9999) and no inflow when no `inflow_points` are configured, so runoff (or, in two-way mode, unmet infiltration) mapped onto a nodata cell is refused instead of being lost with a balance that still closes.
 In two-way mode `I_ext` also includes `infiltration_unmet`, `Q_out` includes the returned water and the infiltration, and evaporation is `E_other` ([Water accounting](../WATER_ACCOUNTING.md)).
 
 ### The LISFLOOD-FP backend
