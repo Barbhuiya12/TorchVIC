@@ -371,6 +371,45 @@ def test_synthetic_parameters_are_announced():
     assert _gw(m).synthetic
 
 
+@pytest.mark.parametrize('shape', ['row', 'column', 'cell'])
+def test_a_single_row_column_or_cell_runs_with_resolution(shape, monkeypatch):
+    # one latitude (a transect), one longitude or one cell: the grid step
+    # cannot come from neighbouring cell centres, `resolution` gives it
+    ny, nx = {'row': (1, 4), 'column': (4, 1), 'cell': (1, 1)}[shape]
+    me = sys.modules[__name__]
+    for name, v in (('NY', ny), ('NX', nx), ('N', ny * nx)):
+        monkeypatch.setattr(me, name, v)
+    gw = dict(resolution=0.25,
+              aquifer=dict(k=1.0, sy=0.1, ss=0.0, thickness=50.0,
+                           depth_to_water=3.0))
+    m = _run(5, gw=gw, src=dict(baseflow=8.0),
+             ledger=dict(on_violation='reject'))
+    m.initialize()
+    c = _gw(m)
+    assert (c.R, c.C) == (ny, nx)
+    assert c.grid_obj.area.shape == (ny, nx)
+    h0 = _heads(m)
+    m.run()
+    _closes(m)
+    t = m.ledger.totals('groundwater')
+    assert t['I_ext'] == pytest.approx(8.0 * 5 / 1000.0 * AREA * N,
+                                       rel=1e-12)
+    assert torch.isfinite(_heads(m)).all()
+    assert float((_heads(m) - h0).min()) > 0.0          # the table rises
+
+
+def test_a_single_row_whose_cells_reach_the_pole_is_refused():
+    dom = dict(lat=np.full(3, 89.9), lon=-100.0 + 0.25 * np.arange(3),
+               area=np.full(3, AREA), frac=np.ones(3))
+    m = TorchVIC.from_dict(dict(
+        run=dict(device='cpu', log=False, duration_days=1),
+        modules=dict(groundwater=dict(connector='groundwater', domain=dom,
+                                      resolution=0.25)),
+        connections=[]))
+    with pytest.raises(Exception, match='pole'):
+        m.initialize()
+
+
 def test_a_losing_river_gives_water_to_the_aquifer():
     gw = dict(aquifer=dict(k=2.0, sy=0.1, thickness=40.0, depth_to_water=6.0),
               river=dict(cond=2.0e4, stage=-1.0, bottom=-2.0))
