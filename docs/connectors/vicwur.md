@@ -117,6 +117,45 @@ Each connector is registered under its own name. The connectors of a run join
 one phase group, which runs them in the order of the VIC-WUR driver
 ([Order of the step](#order-of-the-step)).
 
+### How `vicwur_crop` differs from WOFOST 7.2
+
+`vicwur_crop` is not the model of the [crop connector](crop.md). It
+reproduces the WOFOST-NPK crop of VIC-WUR 3.0 in the operation order and
+precision of its C code, including behaviour that differs from WOFOST 7.2 as
+implemented in PCSE. Results of the two connectors, or of `vicwur_crop` and
+PCSE, are therefore not expected to agree. The differences are:
+
+* **Nutrients.** A full N, P and K module with soil pools, mineralisation and
+  fertiliser (VIC-WUR's distributed fertiliser included). The nutrient stress
+  limits assimilation as GASS x min(NutrientStress, WaterStress), lowers the
+  leaf share of the partitioning, the specific leaf area and the early leaf
+  area growth, and adds leaf death. The P and K demand states accumulate the
+  N demand, as in the C code.
+* **CO2.** The light-use efficiency and the maximum assimilation rate are
+  scaled by tables of the CO2 concentration. WOFOST 7.2 has no CO2 effect.
+* **Water stress and VIC.** The water stress is the daily mean of the VIC
+  water stress of the crop's tile, not TRA/TRAMX of a crop water balance.
+  There is no soil limit on the rooting depth. The crop state feeds back to
+  VIC.
+* **Temperature.** In daily runs minimum, maximum and mean temperature are all
+  the air temperature plus the temperature factor.
+* **Root and stem death rates swapped.** The table labelled root death
+  (`RDRRTB`) is applied to the stems, and the table labelled stem death
+  (`RDRSTB`) to the roots, as in `Cropdata.c` of VIC-WUR 3.0. Keep this in
+  mind when you edit these tables in a crop file.
+* **Development.** The development stage is held at 1 until anthesis;
+  vernalisation acts only while the stage is below 0.3.
+* **Leaves.** The youngest leaf class does not age; the critical LAI is
+  CRITLAI/KDIF; the LAI is recomputed before the integration.
+* **Partitioning under water stress.** The root share is multiplied by
+  max(1, 1/(WS+0.5)) and limited to 0.6 (WOFOST 8 style). Stem death is
+  translocated to storage after anthesis.
+* **Other.** The minimum temperature is averaged over at most 7 growth days,
+  and the cultivation day is incremented twice on the emergence day.
+
+The full list, with the C source line of each item, is in the docstring of
+`torchvic/crop/wofost_npk/kernel.py`.
+
 ### VIC core and hooks
 
 To reproduce VIC-WUR 3.0 the connectors run on the `vicwur3` VIC core, the

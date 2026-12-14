@@ -2,7 +2,7 @@
 
 ## What it does
 
-The crop connector (`CropConnector`, registry name `crop`, source file `torchvic/coupling/connectors/crop.py`) runs the WOFOST 7.2 crop model on the cells of a VIC case, once a day. The model is `torchvic/crop/`, a PyTorch port of WOFOST 7.2 as implemented in PCSE (Python Crop Simulation Environment) 6.0.13; PCSE is the reference in the tests. The crop's daily water stress comes from VIC, and the connector returns leaf area index, rooting depth, development stage and yield. The `cropsyst` backend of the same connector is described in [CropSyst](cropsyst.md). Example configuration: `configs/vic_crop.yaml`.
+The crop connector (`CropConnector`, registry name `crop`, source file `torchvic/coupling/connectors/crop.py`) runs the WOFOST 7.2 crop model on the cells of a VIC case, once a day. The model is `torchvic/crop/`, a PyTorch port of WOFOST 7.2 as implemented in PCSE (Python Crop Simulation Environment) 6.0.13; PCSE is the reference in the tests. The crop's daily water stress comes from VIC, and the connector returns leaf area index, rooting depth, development stage and yield. The `cropsyst` backend of the same connector is described in [CropSyst](cropsyst.md). The WOFOST-NPK crop of the VIC-WUR group is a different model, which differs from this one in several ways; see [How `vicwur_crop` differs from WOFOST 7.2](vicwur.md#how-vicwur_crop-differs-from-wofost-72). Example configuration: `configs/vic_crop.yaml`.
 
 ## When to use it
 
