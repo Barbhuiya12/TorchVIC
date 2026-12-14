@@ -231,6 +231,18 @@ def run_dates(g, nsteps=None):
     return s, n
 
 
+def set_throughfall(mods, mode):
+    """The VIC-WUR 3.0 throughfall leak (exact) or the corrected throughfall
+    (fixed) for the group, set through the first member of `mods`: the
+    connector option sets a group attribute, and the leak is in vic_run
+    whichever plugin runs, on the leafless vegetated tiles (the crop's tiles
+    before sowing and after harvest included), so a crop as the only member
+    carries it too."""
+    for blk in mods.values():
+        blk['throughfall'] = 'exact' if mode == 'exact' else 'fixed'
+        break
+
+
 def modules(global_path, case, group='vicwur', nsteps=None, device='cpu',
             mode='fixed', window_days=31, prefetch=False, groundwater=None,
             cropsyst_irrigation=None, cropsyst_member=None):
@@ -381,11 +393,7 @@ def modules(global_path, case, group='vicwur', nsteps=None, device='cpu',
                                            lon=grid.take(lo),
                                            area=grid.area_active),
             start_date=start.isoformat(), mode=mode, **gw, **G)
-    # the VIC-WUR 3.0 throughfall leak (exact)
-    for k_ in mods:
-        if k_ not in ('vicwur_crop', 'vicwur_cropsyst'):
-            mods[k_]['throughfall'] = 'exact' if mode == 'exact' else 'fixed'
-            break
+    set_throughfall(mods, mode)
     gf, core, steps = case.vicwur_image_global
     out = dict(vic=dict(connector='vic', global_param=gf, core=core,
                         steps=steps, window_days=window_days,
