@@ -548,7 +548,10 @@ _column_eager = None
 #: infinite local derivative, so 0 * inf = NaN. The compiled step now
 #: returns its diagnostics detached (enable_compile), which leaves the
 #: forward bit-identical and the gradient equal to eager's (1e-13 x max|g|
-#: on 4,096 random rows, expt 3-30; the full model to 1e-16).
+#: on 4,096 random rows, expt 3-30; the full model to 1e-16). 'evap_reduced'
+#: is not detached: it is subtracted from the reported evaporation, so
+#: detaching it would give that evaporation the gradient of the demand where
+#: eager's has the reduction's.
 COLUMN_COMPILE_GRAD = True
 
 
@@ -571,7 +574,11 @@ def enable_compile(on=True):
             out = eager(*a, **k)
             if len(out) < 4:              # diagnostics=False: nothing extra
                 return out
-            return out[:3] + ({n: (v.detach() if torch.is_tensor(v) else v)
+            # 'evap_reduced' is the one diagnostic that is also a flux: it
+            # is subtracted from the reported evaporation (basin.simulate),
+            # which calibration reads, so its gradient stays.
+            return out[:3] + ({n: (v.detach() if torch.is_tensor(v)
+                                   and n != 'evap_reduced' else v)
                                for n, v in out[3].items()},) + out[4:]
         from . import fusion
         fusion.ensure_setup()

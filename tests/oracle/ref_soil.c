@@ -1318,6 +1318,145 @@ mode_column(void)
 }
 
 
+/* negbf: runoff() when the bottom layer is asked for more than it holds.
+   runoff.c:349-352 takes a negative accumulated baseflow out of the bottom
+   layer's reported evaporation (`layer[lindex].evap += baseflow[fidx]`) and
+   sets the baseflow to zero. The rows give the state, the demand and the
+   model step before the call, and the moisture, runoff, baseflow and the
+   three layers' evaporation after it. */
+static void
+mode_negbf(void)
+{
+    soil_con_struct   soil;
+    cell_data_struct  cell;
+    energy_bal_struct energy;
+    double            frost_fract[MAX_FROST_AREAS];
+
+    /* moist0..2, ppt, evap0..2, model steps per day */
+    static const double cases[][8] = {
+        /* the bottom layer asked for more than it holds, one sub-step */
+        { 7.0, 20.0, 5.0, 0.0, 0.0, 0.0, 30.0, 24 },
+        /* the same demand over 24 and over 6 runoff sub-steps */
+        { 7.0, 20.0, 5.0, 0.0, 0.0, 0.0, 30.0, 1 },
+        { 7.0, 20.0, 5.0, 0.0, 0.0, 0.0, 30.0, 4 },
+        /* the shortfall of the upper layers reaches the bottom through Q12 */
+        { 2.0, 1.0, 3.0, 0.0, 10.0, 0.0, 0.0, 24 },
+        { 2.0, 1.0, 3.0, 0.0, 10.0, 0.0, 0.0, 1 },
+        /* the same demand with rain on the column */
+        { 7.0, 20.0, 5.0, 12.0, 0.0, 0.0, 30.0, 24 },
+        /* a wet bottom layer: ARNO baseflow stays positive, nothing taken */
+        { 7.0, 20.0, 100.0, 0.0, 1.0, 1.0, 2.0, 24 },
+        /* demand equal to what the layer holds above residual */
+        { 7.0, 20.0, 5.0, 0.0, 0.0, 0.0, 5.0, 24 },
+    };
+
+    printf("# source: runoff(), vic/vic_run/src/runoff.c (called, not "
+           "transcribed)\n");
+    printf("# soil: b_infilt=0.2 Ds=0.02 Dsmax=10 Ws=0.9 c=2\n");
+    printf("moist0,moist1,moist2,ppt,evap0,evap1,evap2,model_steps,"
+           "new0,new1,new2,runoff,baseflow,out_evap0,out_evap1,out_evap2\n");
+
+    for (size_t k = 0; k < sizeof(cases) / sizeof(*cases); k++) {
+        init_soil(&soil, 0.2, 0.02, 10.0, 0.9, 2.0);
+        memset(&cell, 0, sizeof(cell));
+        memset(&energy, 0, sizeof(energy));
+        memset(frost_fract, 0, sizeof(frost_fract));
+        frost_fract[0] = 1.0;
+        global_param.model_steps_per_day = (unsigned short) cases[k][7];
+
+        for (size_t i = 0; i < NLAYER; i++) {
+            cell.layer[i].moist = cases[k][i];
+            cell.layer[i].evap = cases[k][4 + i];
+        }
+        cell.runoff = 0.0;
+        cell.baseflow = 0.0;
+        cell.inflow = cases[k][3];
+
+        int rc = runoff(&cell, &energy, &soil, cases[k][3], frost_fract, 3);
+        if (rc == ERROR) {
+            fprintf(stderr, "runoff() returned ERROR in case %zu\n", k);
+            exit(1);
+        }
+        printf("%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%d,"
+               "%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g\n",
+               cases[k][0], cases[k][1], cases[k][2], cases[k][3],
+               cases[k][4], cases[k][5], cases[k][6], (int) cases[k][7],
+               cell.layer[0].moist, cell.layer[1].moist, cell.layer[2].moist,
+               cell.runoff, cell.baseflow, cell.layer[0].evap,
+               cell.layer[1].evap, cell.layer[2].evap);
+    }
+    global_param.model_steps_per_day = 24;
+}
+
+
+/* negbf_frost: the same rule with two frost sub-areas. runoff.c:349-352
+   adds each area's own negative baseflow to the layer's evaporation as it
+   is, while the baseflow, runoff and moisture the cell keeps are weighted
+   by the area's fraction (:364-368). Rows: the state with the ice of each
+   area in each layer, the demand and the area fractions, then the moisture,
+   baseflow and the bottom layer's evaporation after the call. */
+static void
+mode_negbf_frost(void)
+{
+    soil_con_struct   soil;
+    cell_data_struct  cell;
+    energy_bal_struct energy;
+    double            frost_fract[MAX_FROST_AREAS];
+
+    /* moist0..2, ice[layer][area] x6, evap0..2, fract0 */
+    static const double cases[][13] = {
+        { 7.0, 20.0, 8.0, 0.0, 0.0, 0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 30.0, 0.4 },
+        { 7.0, 20.0, 8.0, 1.0, 0.0, 2.0, 1.0, 3.0, 0.0, 0.5, 0.5, 4.0, 0.5 },
+        /* no area runs short: nothing is taken from the evaporation */
+        { 7.0, 20.0, 12.0, 0.0, 0.0, 0.0, 0.0, 8.0, 0.0, 0.0, 0.0, 9.0, 0.3 },
+    };
+
+    printf("# source: runoff(), vic/vic_run/src/runoff.c (called, not "
+           "transcribed), Nfrost = 2\n");
+    printf("moist0,moist1,moist2,ice00,ice01,ice10,ice11,ice20,ice21,"
+           "evap0,evap1,evap2,fract0,new0,new1,new2,runoff,baseflow,"
+           "out_evap0,out_evap1,out_evap2\n");
+
+    options.Nfrost = 2;
+    for (size_t k = 0; k < sizeof(cases) / sizeof(*cases); k++) {
+        init_soil(&soil, 0.2, 0.02, 10.0, 0.9, 2.0);
+        memset(&cell, 0, sizeof(cell));
+        memset(&energy, 0, sizeof(energy));
+        memset(frost_fract, 0, sizeof(frost_fract));
+        frost_fract[0] = cases[k][12];
+        frost_fract[1] = 1.0 - cases[k][12];
+        global_param.model_steps_per_day = 24;
+
+        for (size_t i = 0; i < NLAYER; i++) {
+            cell.layer[i].moist = cases[k][i];
+            cell.layer[i].ice[0] = cases[k][3 + 2 * i];
+            cell.layer[i].ice[1] = cases[k][4 + 2 * i];
+        }
+        cell.layer[0].evap = cases[k][9];
+        cell.layer[1].evap = cases[k][10];
+        cell.layer[2].evap = cases[k][11];
+        cell.runoff = 0.0;
+        cell.baseflow = 0.0;
+        cell.inflow = 0.0;
+
+        int rc = runoff(&cell, &energy, &soil, 0.0, frost_fract, 3);
+        if (rc == ERROR) {
+            fprintf(stderr, "runoff() returned ERROR in case %zu\n", k);
+            exit(1);
+        }
+        printf("%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,"
+               "%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,"
+               "%.17g,%.17g,%.17g\n",
+               cases[k][0], cases[k][1], cases[k][2], cases[k][3],
+               cases[k][4], cases[k][5], cases[k][6], cases[k][7],
+               cases[k][8], cases[k][9], cases[k][10], cases[k][11],
+               cases[k][12], cell.layer[0].moist, cell.layer[1].moist,
+               cell.layer[2].moist, cell.runoff, cell.baseflow,
+               cell.layer[0].evap, cell.layer[1].evap, cell.layer[2].evap);
+    }
+    options.Nfrost = 1;
+}
+
 /* ---------------------------------------------------------------------------
  * atmos: the forcing derivations an energy balance needs and Daymet does not
  * publish. Daymet gives precipitation, temperature, shortwave and vapour
@@ -1399,7 +1538,7 @@ int
 main(int argc, char **argv)
 {
     if (argc != 2) {
-        fprintf(stderr, "usage: %s infilt|q12|baseflow|column|snow|frozen\n", argv[0]);
+        fprintf(stderr, "usage: %s infilt|q12|baseflow|column|snow|frozen|negbf|negbf_frost\n", argv[0]);
         return 2;
     }
     init_globals();
@@ -1427,6 +1566,12 @@ main(int argc, char **argv)
     }
     else if (strcmp(argv[1], "frozen") == 0) {
         mode_frozen();
+    }
+    else if (strcmp(argv[1], "negbf") == 0) {
+        mode_negbf();
+    }
+    else if (strcmp(argv[1], "negbf_frost") == 0) {
+        mode_negbf_frost();
     }
     else {
         fprintf(stderr, "unknown mode: %s\n", argv[1]);
