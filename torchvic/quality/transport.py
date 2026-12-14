@@ -30,6 +30,7 @@ cell floored at 0 C (the default of runoff without `t_runoff`).
 """
 import copy
 
+import numpy as np
 import torch
 
 from torchvic.model import routing
@@ -178,6 +179,16 @@ class WaterQuality:
         frac = router.w * (routing.MM_PER_M * dt) / area[router.cell]
         self.w_load = frac / dt                        # mass per step -> mass/s
         self.qmin = qmin
+        # a one-element rate or depth is a scalar: shape (1,) would otherwise be
+        # indexed by cell id on the per-cell path
+        _flat = lambda v: (float(np.asarray(v, dtype=np.float64).reshape(()))
+                           if np.size(v) == 1 and not isinstance(v, torch.Tensor)
+                           else v.reshape(()) if isinstance(v, torch.Tensor) and v.numel() == 1
+                           else v)
+        if constituents:
+            constituents = {n: _flat(k) for n, k in constituents.items()}
+        if temperature is not None:
+            temperature = dict(temperature, depth=_flat(temperature['depth']))
         self.names = list(constituents or {})
         self.temp = None
         self.n_site = router.n_site
