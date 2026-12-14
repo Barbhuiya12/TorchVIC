@@ -313,3 +313,15 @@ def test_network_drained_sites_bounded(dev):
             assert o['t'][ok].max() <= te + 1e-9
             assert o['t'][ok].min() >= 2.0 - 1e-9
     assert wq.ledger()['n'].abs().max() < 1e-12 * wq.ch['n'].in_runoff.max()
+
+
+@pytest.mark.parametrize('kw', [dict(temperature=dict(depth=[1.0])),
+                                dict(constituents={'n': [2e-6]})])
+def test_one_element_array_is_scalar(kw):
+    """A shape-(1,) depth or rate is a scalar on every path (not a cell index)."""
+    net, area, r, gen = make('cpu', sites=[7])
+    wq = WaterQuality(r, area, site_cells=[7], **kw)
+    met = None
+    if 'temperature' in kw:
+        met = {k: v.expand(net.n).contiguous() for k, v in MET('cpu', 10.0, 150.0).items()}
+    wq.step(torch.full((net.n,), 2.0, dtype=DT), met=met)
