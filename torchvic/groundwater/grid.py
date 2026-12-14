@@ -89,7 +89,7 @@ class Grid:
 
     @classmethod
     def latlon(cls, lat, lon, top, botm, mask=None, area=None,
-               radius=R_EARTH):
+               radius=R_EARTH, resolution=None):
         """One VIC cell = one model cell on a regular lat/lon grid.
 
         ``lat`` (nrow,), ``lon`` (ncol,) are cell-centre degrees with uniform
@@ -98,19 +98,39 @@ class Grid:
         ``radius*cos(lat)*dlon``; a y-face width uses the face latitude.
         ``area`` overrides the spherical cell area (pass the VIC domain area
         so recharge volumes equal VIC's runoff volumes).
+        ``resolution`` is the grid step in degrees (a number, or a pair
+        ``(dlat, dlon)``) of an axis that has a single point and so no
+        neighbour to give its spacing (one row, one column or one cell);
+        an axis with several points always takes its spacing from the axis.
         ``botm`` is (nrow, ncol) for one layer or (nlay, nrow, ncol).
         """
         lat = np.asarray(lat, float)
         lon = np.asarray(lon, float)
         nrow, ncol = lat.size, lon.size
-        dlat = np.diff(lat)
-        dlon = np.diff(lon)
-        if not np.allclose(dlat, dlat[0], rtol=1e-9, atol=0):
-            raise ValueError('latlon grid needs uniform latitude spacing')
-        if not np.allclose(dlon, dlon[0], rtol=1e-9, atol=0):
-            raise ValueError('latlon grid needs uniform longitude spacing')
-        dla = np.deg2rad(abs(dlat[0]))
-        dlo = np.deg2rad(abs(dlon[0]))
+        step = [None, None]
+        if resolution is not None:
+            step = [float(v) for v in np.broadcast_to(
+                np.asarray(resolution, float), (2,))]
+            if not all(np.isfinite(v) and v > 0.0 for v in step):
+                raise ValueError('latlon resolution must be a positive '
+                                 'step in degrees')
+        spacing = []
+        for name, v, given in (('latitude', lat, step[0]),
+                               ('longitude', lon, step[1])):
+            d = np.diff(v)
+            if d.size == 0:
+                if given is None:
+                    raise ValueError('latlon grid with a single %s needs '
+                                     '`resolution` (grid step in degrees)'
+                                     % name)
+                spacing.append(given)
+                continue
+            if not np.allclose(d, d[0], rtol=1e-9, atol=0):
+                raise ValueError('latlon grid needs uniform %s spacing'
+                                 % name)
+            spacing.append(abs(d[0]))
+        dla = np.deg2rad(spacing[0])
+        dlo = np.deg2rad(spacing[1])
         phi = np.deg2rad(lat)
         botm = np.asarray(botm, float)
         if botm.ndim == 2:

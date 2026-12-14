@@ -379,3 +379,46 @@ def test_closure_sets_in_use_give_the_same_latlon_heads():
         assert h.shape == ref.shape, name
         assert np.array_equal(np.isnan(h), np.isnan(ref)), name
         assert np.nanmax(np.abs(h - ref)) <= 1e-9, name
+
+
+def test_latlon_single_row_column_and_cell_take_the_step_from_resolution():
+    # one row, one column or one cell has no neighbour to give the spacing:
+    # the step comes from `resolution` and the geometry equals the matching
+    # slice of a larger grid with that step
+    step = 0.25
+    lat_f = 20.0 + step * np.arange(4)
+    lon_f = 75.0 + step * np.arange(4)
+    big = Grid.latlon(lat_f, lon_f, 100.0, np.zeros((4, 4)))
+    row = Grid.latlon(lat_f[1:2], lon_f, 100.0, np.zeros((1, 4)),
+                      resolution=step)
+    col = Grid.latlon(lat_f, lon_f[2:3], 100.0, np.zeros((4, 1)),
+                      resolution=step)
+    one = Grid.latlon(lat_f[1:2], lon_f[2:3], 100.0, np.zeros((1, 1)),
+                      resolution=step)
+    assert row.shape == (1, 1, 4) and col.shape == (1, 4, 1)
+    assert one.shape == (1, 1, 1)
+    assert np.allclose(row.area, big.area[1:2, :])
+    assert np.allclose(row.clx1, big.clx1[1:2, :])
+    assert np.allclose(row.wx, big.wx[1:2, :])
+    assert row.cly1.shape == (0, 4) and row.wy.shape == (0, 4)
+    assert np.allclose(col.area, big.area[:, 2:3])
+    assert np.allclose(col.cly1, big.cly1[:, 2:3])
+    assert np.allclose(col.wy, big.wy[:, 2:3])
+    assert col.clx1.shape == (4, 0) and col.wx.shape == (4, 0)
+    assert np.allclose(one.area, big.area[1:2, 2:3])
+    u = row.disu_arrays()
+    assert u['iac'].sum() == u['ja'].size
+    # an axis with several points keeps its own spacing; a pair gives the
+    # latitude and longitude step separately
+    pair = Grid.latlon(lat_f[1:2], lon_f, 100.0, np.zeros((1, 4)),
+                       resolution=(step, 0.5))
+    assert np.allclose(pair.area, big.area[1:2, :])
+
+
+def test_latlon_single_point_axis_without_resolution_is_a_clear_error():
+    with pytest.raises(ValueError, match='resolution'):
+        Grid.latlon(np.array([20.0]), 75.0 + 0.25 * np.arange(4), 100.0,
+                    np.zeros((1, 4)))
+    with pytest.raises(ValueError, match='resolution'):
+        Grid.latlon(20.0 + 0.25 * np.arange(4), np.array([75.0]), 100.0,
+                    np.zeros((4, 1)), resolution=0.0)

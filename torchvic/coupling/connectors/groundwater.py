@@ -357,8 +357,10 @@ class GroundwaterConnector(Connector):
         n = self.n = len(lat)
         bd = context.base_dir
         ax_lat, row, ax_lon, col = _axes(lat, lon, self.resolution)
-        if np.abs(ax_lat).max() + 0.5 * np.abs(np.diff(ax_lat)).max(
-                initial=0.0) >= 90.0:
+        dlat = float(np.abs(np.diff(ax_lat)).max(initial=0.0))
+        if len(ax_lat) == 1 and self.resolution:
+            dlat = float(self.resolution)           # a single row
+        if np.abs(ax_lat).max() + 0.5 * dlat >= 90.0:
             raise CouplingError('groundwater: the grid reaches the pole '
                                 '(|lat| >= 90): east-west distances vanish')
         R, C = len(ax_lat), len(ax_lon)
@@ -428,7 +430,8 @@ class GroundwaterConnector(Connector):
         if a is not None:
             area_g = full(a, 1.0)
         grid = Grid.latlon(ax_lat, ax_lon, full(top), full(top - thick),
-                           mask=mask, area=area_g)
+                           mask=mask, area=area_g,
+                           resolution=self.resolution or None)
         self.grid_obj = grid
         aarr = a if a is not None else grid.area[row, col]
         self._area = torch.as_tensor(aarr, dtype=torch.float64)
