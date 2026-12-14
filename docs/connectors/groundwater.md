@@ -72,6 +72,8 @@ connections:
   - {from: vic.baseflow, to: groundwater.recharge}
 ```
 
+A field that is not given (or is null) takes a placeholder value, and the run lists every placeholder it uses when the module initialises; they are not data, so give each field the real values for a real run (the values are listed under Parameters, below). With none of `k`, `sy` and `thickness` given the whole aquifer is synthetic. A key that the options (`aquifer`, `drain`, `river`, `evt`) do not read is refused, so a misspelt name cannot leave a field at its placeholder.
+
 With a routing module, add `vic.runoff -> routing.inflow` and `groundwater.discharge -> routing.inflow`; see [Counting the baseflow once](#counting-the-baseflow-once). The example configuration is `configs/vic_groundwater.yaml`.
 
 ## Outputs
@@ -347,12 +349,17 @@ one layer, `ss`, `sy` of cells with convertible storage, top, bottom and the sta
 negative `k`, negative `ss`, `sy` outside 0 to 1, a negative thickness and a zero thickness in a convertible
 cell. As in MODFLOW 6, the data of inactive cells (`idomain` 0) are not used: a NaN there is ignored.
 
-A field that is not given takes a default value: `k` 1 m/d, `sy` 0.1, `ss` 1e-5, `thickness` 50 m, `top` 0 m,
-`depth_to_water` 5 m, and drains 2 m below the surface. These default values are not regional data. When none
-of `k`, `sy` and `thickness` is given, the run reports the defaults in its log and says that they are not
-data. The result is not a calibrated groundwater model; supply regional aquifer data for any application.
-`configs/vic_groundwater.yaml` and the Stehekin tests use uniform aquifer values set in the file or the test,
-because no regional aquifer data are supplied for those domains.
+A field that is not given, or is given as null, takes a placeholder value, and the run names every placeholder it
+uses when the module initialises (`placeholders`): for the aquifer `k` 1 m/d, `sy` 0.1, `ss` 1e-5, `thickness` 50 m,
+`top` 0 m and `depth_to_water` 5 m (not a placeholder when `head0` is given); for the drains (on unless
+`drain: false`) the level 2 m below `top` (unless `depth` or `elev` is given) and the conductance `k sqrt(area)`
+(unless `cond` is given); with `river`, the stage `top - 1` m, and the bottom `stage - bed_thickness` with
+`bed_thickness` 1 m; with `evt`, the surface `top` and the extinction depth 2 m. These values are not regional data.
+When none of `k`, `sy` and `thickness` is given the whole aquifer is synthetic and the log says so. A key that
+`aquifer`, `drain`, `river` or `evt` do not read is refused. The result is not a calibrated groundwater model;
+supply regional aquifer data for any application. `configs/vic_groundwater.yaml` and the Stehekin tests use
+uniform aquifer values set in the file or the test, because no regional aquifer data are supplied for those
+domains.
 
 ### Parameter sources for India
 

@@ -64,8 +64,11 @@ The independent check of dS against the head change is in the tests.
 Parameters. Aquifer fields (k, sy, ss, thickness, top, drain/river/ET
 parameters) are a scalar, an array of one value per VIC cell, or
 {file: path.nc, var: name[, scale: x]} sampled at the cell centres (nearest
-neighbour). With none given the aquifer is SYNTHETIC (the defaults below) and
-the run says so; docs/connectors/groundwater.md lists the sources for India.
+neighbour). A field not given takes its SYNTHETIC value (the defaults below),
+named field by field in the run's log (the drains' level and conductance
+included); with none of k, sy, thickness given the aquifer is SYNTHETIC as a
+whole; keys the options do not read are refused;
+docs/connectors/groundwater.md lists the sources for India.
 """
 import os
 
@@ -85,6 +88,21 @@ DAY = 86400.0
 #: synthetic aquifer used when no parameters are given (documented, not data)
 SYNTHETIC = dict(k=1.0, sy=0.1, ss=1e-5, thickness=50.0, top=0.0,
                  depth_to_water=5.0, drain_depth=2.0, drain_cond_factor=1.0)
+
+#: the keys each option dictionary reads; any other key is refused (a
+#: misspelt name would otherwise leave the field at its placeholder)
+AQUIFER_KEYS = ('k', 'sy', 'ss', 'thickness', 'top', 'depth_to_water', 'head0')
+DRAIN_KEYS = ('depth', 'elev', 'cond')
+RIVER_KEYS = ('cond', 'stage', 'bottom', 'bed_thickness')
+EVT_KEYS = ('surface', 'rate', 'depth')
+
+
+def _check_keys(option, given, allowed):
+    bad = sorted(set(given) - set(allowed))
+    if bad:
+        raise CouplingError('groundwater: unknown key(s) %s in `%s` (known: '
+                            '%s)' % (', '.join(bad), option,
+                                     ', '.join(allowed)))
 
 
 # ---------------------------------------------------------------------------
@@ -259,6 +277,11 @@ class GroundwaterConnector(Connector):
         self.drain_cfg = None if drain is False else dict(drain or {})
         self.river_cfg = dict(river) if river else None
         self.evt_cfg = dict(evt) if evt else None
+        _check_keys('aquifer', self.aq, AQUIFER_KEYS)
+        for opt, cfg, keys in (('drain', self.drain_cfg, DRAIN_KEYS),
+                               ('river', self.river_cfg, RIVER_KEYS),
+                               ('evt', self.evt_cfg, EVT_KEYS)):
+            _check_keys(opt, cfg or (), keys)
         self.pumping_on = bool(pumping)
         self.afr = float(afr)
         self.pump_cap = float(pump_cap)
@@ -268,6 +291,7 @@ class GroundwaterConnector(Connector):
         self.async_conv = bool(async_convergence)
         self.area_override = area
         self.synthetic = False
+        self.placeholders = []         # fields taken from SYNTHETIC
         self.model = None
         self.n = 0
         self.t = 0.0
@@ -341,13 +365,45 @@ class GroundwaterConnector(Connector):
         mask = np.zeros((R, C), bool)
         mask[row, col] = True
 
-        q = self.aq
-        raw = {k: q.get(k) for k in SYNTHETIC if k in q}
+        q = {k: v for k, v in self.aq.items() if v is not None}
+        raw = {k: q[k] for k in SYNTHETIC if k in q}
         self.synthetic = not any(k in q for k in ('k', 'sy', 'thickness'))
+        # every value the connector invents is named, field by field: a
+        # field that is absent or null in the configuration takes its
+        # SYNTHETIC value or the derived default below
+        ph = ['%s=%g' % (k, SYNTHETIC[k]) for k in
+              ('k', 'sy', 'ss', 'thickness', 'top') if k not in q]
+        if 'depth_to_water' not in q and 'head0' not in q:
+            ph.append('depth_to_water=%g' % SYNTHETIC['depth_to_water'])
+        if self.drain_cfg is not None:
+            dc = {k: v for k, v in self.drain_cfg.items() if v is not None}
+            if 'depth' not in dc and 'elev' not in dc:
+                ph.append('drain depth=%g m' % SYNTHETIC['drain_depth'])
+            if 'cond' not in dc:
+                ph.append('drain conductance=%g k sqrt(area)'
+                          % SYNTHETIC['drain_cond_factor'])
+        if self.river_cfg is not None:
+            rc = {k: v for k, v in self.river_cfg.items() if v is not None}
+            if 'stage' not in rc:
+                ph.append('river stage=top - 1 m')
+            if 'bottom' not in rc:
+                ph.append('river bottom=stage - %g m' % float(
+                    rc['bed_thickness']) if 'bed_thickness' in rc else
+                    'river bottom=stage - 1 m (no bed_thickness)')
+        if self.evt_cfg is not None:
+            ec = {k: v for k, v in self.evt_cfg.items() if v is not None}
+            if 'surface' not in ec:
+                ph.append('evt surface=top')
+            if 'depth' not in ec:
+                ph.append('evt extinction depth=2 m')
+        self.placeholders = ph
         if self.synthetic:
             context.say('groundwater: SYNTHETIC aquifer parameters (%s); '
                         'not data' % ', '.join('%s=%g' % kv for kv in
                                                SYNTHETIC.items()))
+        elif ph:
+            context.say('groundwater: placeholder values, not data, for the '
+                        'fields not given: %s' % ', '.join(ph))
         f = lambda name, default=None, spec=None: _field(
             raw.get(name) if spec is None else spec, name, lat, lon,
             SYNTHETIC.get(name) if default is None else default, bd, True)
@@ -398,7 +454,7 @@ class GroundwaterConnector(Connector):
             dd = _field(d.get('depth'), 'drain_depth', lat, lon,
                         SYNTHETIC['drain_depth'], bd)
             elev = top - dd
-            if 'elev' in d:
+            if d.get('elev') is not None:
                 elev = _field(d['elev'], 'drain_elev', lat, lon, None, bd)
             cond = _field(d.get('cond'), 'drain_cond', lat, lon,
                           SYNTHETIC['drain_cond_factor'] * k
@@ -421,7 +477,8 @@ class GroundwaterConnector(Connector):
             rb = _field(r.get('bottom'), 'river_bottom', lat, lon,
                         None, bd)
             if rb is None:
-                rb = st - float(r.get('bed_thickness', 1.0))
+                bt = r.get('bed_thickness')
+                rb = st - (1.0 if bt is None else float(bt))
             self.riv_sel = torch.as_tensor(np.flatnonzero(on),
                                            device=self.device)
             self.riv_np = np.flatnonzero(on)
