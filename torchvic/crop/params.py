@@ -38,9 +38,19 @@ START_SOWING, START_EMERGENCE = 0, 1
 END_MATURITY, END_HARVEST, END_EARLIEST = 0, 1, 2
 
 
+#: parameters that the photoperiod (IDSL >= 1) and vernalisation (IDSL >= 2) modules
+#: of WOFOST need; as in PCSE a set that switches a module on must give them.
+_NEEDED_FROM_IDSL = {'DLO': 1, 'DLC': 1, 'VERNSAT': 2, 'VERNBASE': 2, 'VERNDVS': 2,
+                     'VERNRTB': 2}
+
+
 def _get(d, name):
     if name in d:
         return d[name]
+    need = _NEEDED_FROM_IDSL.get(name)
+    if need is not None and float(d.get('IDSL', _DEFAULTS['IDSL'])) >= need:
+        raise KeyError('WOFOST parameter %s missing (needed with IDSL=%g)'
+                       % (name, float(d.get('IDSL'))))
     if name in _DEFAULTS:
         return _DEFAULTS[name]
     raise KeyError('WOFOST parameter %s missing' % name)
