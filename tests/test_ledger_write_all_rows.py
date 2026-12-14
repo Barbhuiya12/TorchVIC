@@ -194,3 +194,9 @@ def test_empty_writers_hold_the_header_only(tmp_path):
         with open(path) as fh:
             lines = fh.read().splitlines()
         assert len(lines) == 1 and lines[0].split(',')[0] == first
+
+
+def test_precision_fields_stay_out_of_the_written_file(tmp_path):
+    """eps and n_terms are kept in memory for the reconciliation only."""
+    flat = Ledger._flat({'module': 'm', 'eps': 2.2e-16, 'n_terms': 5})
+    assert flat == {'module': 'm'}

@@ -1118,8 +1118,14 @@ class DayCoupler(object):
                                 conn.get('mapping'))
             vin[inp] = v if inp not in vin else vin[inp] + v
             if rt.ledger_on:
-                vol = rt.mapper.volume(v, si.grid, si.units).sum()
-                for leg in ('sent', 'delivered'):
+                # sent: the export as the producer gave it; delivered: the
+                # mapped input (a mapping that loses or makes water shows in
+                # the difference), as on the runtime's own connections
+                vols = dict(
+                    sent=rt.mapper.volume(props[p].exports[var], so.grid,
+                                          so.units).sum(),
+                    delivered=rt.mapper.volume(v, si.grid, si.units).sum())
+                for leg, vol in vols.items():
                     tr = rt.ledger.transfer(p, self.outer, var, 0.0, 'm3',
                                             si.grid, t, t + 86400.0,
                                             internal=True)
