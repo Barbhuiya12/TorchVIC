@@ -328,6 +328,45 @@ class WaterUseConnector(Connector):
             irr_conv_loss=torch.full((n,), float(o['conveyance_loss']),
                                      dtype=dt, device=dev),
             cfg=cfg, **kw)
+        # a source without a store size is unlimited (1e30 m3): said, as it
+        # is not data and nothing downstream feels the withdrawals. With
+        # `groundwater: true` the groundwater share is also requested of the
+        # wells (gw_request -> groundwater.pumping_request), but the engine
+        # still allocates it from the connector's own groundwater store
+        # (`self.gw`, handed to the engine in compute): without gw_store_m3
+        # that source is a 1e30 m3 store like the others, so it is listed;
+        # what is absent is a cap by the aquifer, and a gw_store_m3 given
+        # still caps the share
+        srcs = [('river', 'river_store_m3', 'routing'),
+                ('groundwater', 'gw_store_m3', 'groundwater'),
+                ('reservoir', 'res_store_m3', 'reservoir')]
+        unset = [x for x in srcs if o[x[1]] is None]
+        self.unlimited = [x[0] for x in unset]
+        if self.unlimited:
+            names = [x[2] for x in unset]
+            where = ('the %s connector' % names[0] if len(names) == 1 else
+                     'the %s and %s connectors' % (', '.join(names[:-1]),
+                                                   names[-1]))
+            cap = ('gw_store_m3 caps the share' if o['gw_store_m3']
+                   is not None else
+                   'the connector\'s groundwater store, 1e30 m3, is the '
+                   'only cap on the share')
+            wells = (' With groundwater: true the groundwater share is also '
+                     'requested of the wells (gw_request, connect it to '
+                     'groundwater.pumping_request) and that request, not the '
+                     'store, depletes the aquifer. The aquifer does not cap '
+                     'the share: what the wells do not deliver goes to the '
+                     'payable store (gw_payable) and does not reduce '
+                     'soil_add; %s.' % cap
+                     if self.ext_gw else '')
+            context.say(
+                'irrigation: UNLIMITED source(s) %s (no %s given, 1e30 m3). '
+                'They are stores held in the connector and not wired to %s: '
+                'what is taken from them depletes nothing downstream.%s The '
+                'returns to the river are booked in Q_out and do not enter '
+                'the routing connector (docs/connectors/irrigation.md, '
+                'Sources)' % (', '.join(self.unlimited),
+                              ', '.join(x[1] for x in unset), where, wells))
         self.river = common.store(o['river_store_m3'], self.n_site, dt, dev)
         self.gw = common.store(o['gw_store_m3'], n, dt, dev)
         self.res = common.store(o['res_store_m3'], n, dt, dev)
