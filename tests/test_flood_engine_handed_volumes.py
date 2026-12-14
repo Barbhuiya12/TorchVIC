@@ -90,10 +90,8 @@ def test_no_rain_on_the_nodata_cell_is_accepted():
 def _runtime_cfg(tmp_path, dem, dtype, interval_s=3600.0, intervals=2):
     """A source and the engine flood connector, `intervals` exchange
     intervals of `interval_s` seconds each. The interval is short because
-    the engine's cost is its step count, which grows with the interval (the
-    engine treats a nodata cell as an unmasked pit, so a one-day interval
-    on a 16 x 16 grid with one takes over a minute on a CPU); the one-day
-    interval is covered by the direct compute tests above."""
+    the engine's cost is its step count, which grows with the interval; the
+    one-day interval is covered by the direct compute tests above."""
     n = dem.shape[0]
     pairs = [[0, r * n + c, 1.0 / (n * n)]
              for r in range(n) for c in range(n)]

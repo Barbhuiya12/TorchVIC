@@ -101,6 +101,12 @@ G = 9.80655
 SCHEMES = ('torchvic', 'lisflood_gpu', 'lisflood_cpu')
 EDGES = ('N', 'E', 'S', 'W')
 
+#: bed elevation (m) of a cell outside the domain, as LISFLOOD-FP's default
+#: `nodata_elevation` (DEM_NO_DATA): the face between such a cell and a dry or
+#: wet neighbour has hflow = max(y0, y1) - max(z0, z1) = 0 exactly, so it
+#: carries nothing
+_WALL = 1.0e7
+
 #: ledger slots (float64 on the device)
 _RAIN, _POINT, _OUT, _CLAMP, _NSTEP, _DTMIN, _DTMAX, _CFLMIN = range(8)
 
@@ -116,9 +122,19 @@ class FloodEngine(object):
                  is the floodplain slope of the normal-depth outflow or -1
                  for the local water-surface slope; other edges are closed.
                  A value may also be an array (one slope per edge cell, NaN
-                 = closed there).
+                 = closed there). Where the inner neighbour of an edge cell
+                 is outside the domain (see `nodata`) there is no local
+                 water-surface slope: such a face (slope -1) passes only the
+                 momentum it carries, and none if it is at rest.
     inflow_points  [(row, col)] cells that receive point inflows (m3/s)
-    nodata       DEM value of cells outside the domain (no rain there)
+    nodata       DEM value of cells outside the domain, a number or NaN
+                 (None: only the cells without a finite elevation). A cell
+                 whose DEM value is NaN or infinite is outside the domain
+                 as well. Such a cell is a wall: it takes no rain, holds no
+                 water, can neither be an inflow point nor start wet, and
+                 every face that touches it carries nothing (the engine sets
+                 its bed to 1e7 m, LISFLOOD-FP's `nodata_elevation`; `dem`
+                 itself is not changed).
     track_edges  accumulate the outflow of every boundary face over an
                  interval (float64, m3; `run` returns it as `edge_out`):
                  the per-outlet return flow of two-way coupling. Off by
@@ -169,8 +185,18 @@ class FloodEngine(object):
         if self.track_edges and scheme != 'torchvic':
             raise ValueError("track_edges needs scheme 'torchvic'")
         dev, dt_ = self.device, dtype
+        # cells outside the domain: the nodata value or no finite elevation
+        outside = ~torch.isfinite(z)
+        if nodata is not None and math.isfinite(float(nodata)):
+            outside |= torch.abs(z - float(nodata)) < 1e-6
+        if bool(outside.all()):
+            raise ValueError('dem has no cell inside the domain (all are '
+                             'nodata or not finite)')
+        if bool(outside.any()):
+            z = z.clone()
+            z[outside] = max(_WALL, 2.0 * float(z[~outside].max()))
         self.z = z.to(dev, dt_).contiguous()
-        self.active = (torch.abs(z - nodata) >= 1e-6).to(dev)
+        self.active = (~outside).to(dev)
         n = torch.as_tensor(manning, dtype=torch.float64)
         self.n_raster = n.dim() == 2
         if self.n_raster:
@@ -191,6 +217,9 @@ class FloodEngine(object):
             if not (0 <= r < self.ny and 0 <= c < self.nx):
                 raise ValueError('inflow point (%d, %d) outside the grid'
                                  % (r, c))
+            if bool(outside[r, c]):
+                raise ValueError('inflow point (%d, %d) is a cell outside '
+                                 'the domain (nodata)' % (r, c))
         self.points = pts
         self.pidx = torch.tensor([r * self.nx + c for r, c in pts],
                                  dtype=torch.long, device=dev)
@@ -266,6 +295,13 @@ class FloodEngine(object):
             mask = ~torch.isnan(s)
             if not bool(mask.any()):
                 continue
+            # the local water-surface slope (-1) needs the inner neighbour's
+            # surface; a neighbour outside the domain has none (its bed is
+            # the wall), so that face gets slope 0: the momentum it carries
+            # only
+            inner = {'W': self.active[:, 1], 'E': self.active[:, -2],
+                     'N': self.active[1], 'S': self.active[-2]}[e].cpu()
+            s = torch.where((s < -0.999) & ~inner, torch.zeros_like(s), s)
             self.edges[e] = (mask.to(dev), torch.nan_to_num(s).to(dev, dt_))
 
     def reset(self, depth=None):
@@ -274,7 +310,12 @@ class FloodEngine(object):
         ny, nx = self.ny, self.nx
         h = torch.zeros(ny, nx, dtype=dt_, device=dev)
         if depth is not None:
-            h.copy_(torch.as_tensor(depth, dtype=dt_).reshape(ny, nx))
+            d = torch.as_tensor(depth, dtype=dt_).reshape(ny, nx)
+            out = ~self.active.to(d.device)
+            if bool(((d != 0) & ~torch.isnan(d) & out).any()):
+                raise ValueError('initial depth on a cell outside the '
+                                 'domain (nodata)')
+            h.copy_(torch.where(out, torch.zeros_like(d), d))
         self.h = h
         # mixed precision: faces and momentum in float32 (triton_step)
         qd = torch.float32 if getattr(self, 'mixed', False) else dt_
