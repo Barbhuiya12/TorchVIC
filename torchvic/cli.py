@@ -11,15 +11,18 @@
 names one, torchvic.config), runs the model forward and writes the global
 file's OUTFILE history streams as VIC 5's image driver writes them, into
 --out (default: the global file's RESULT_DIR). Command-line options override
-a study file's own. The whole run executes under torch.inference_mode().
+a study file's own (--device, --dtype, --core, --steps, --first-step,
+--daily, --no-energy, --sample-data). The whole run executes under
+torch.inference_mode().
 
     torchvic convert-classic SOIL VEGPARAM VEGLIB [--snowband FILE] ...
                              --domain domain.nc --params params.nc
 
 `run --config` runs a coupled-system configuration (torchvic.coupling:
 modules, connections, the water ledger; docs/CONFIGURATION.md) and writes
-VIC's history and the ledger to output.dir (or --out). `validate` checks such
-a configuration without running it (--deep also reads the data).
+VIC's history and the ledger to output.dir (or --out); it takes --device,
+--dtype and --out only and refuses the other run options. `validate` checks
+such a configuration without running it (--deep also reads the data).
 
 `convert-classic` writes VIC 5 image-driver domain and parameter files from
 VIC classic-driver soil, vegetation parameter, vegetation library and snow
@@ -68,6 +71,12 @@ def cmd_run(args):
     import torch
     if getattr(args, 'gpus', None) and args.gpus > 1:
         from .parallel.run import run_sharded
+        if args.progress:
+            raise SystemExit('--progress is not available with --gpus')
+        if getattr(args, 'exact_math', False):
+            # the worker processes inherit the environment
+            from .core import xmath
+            xmath.enable()
         log = (lambda *a: None) if args.quiet else print
         for p in run_sharded(args, log=log):
             print('wrote %s' % p)
@@ -81,8 +90,20 @@ def cmd_run(args):
     path = args.input
     with torch.inference_mode():
         if path.lower().endswith(STUDY_SUFFIXES):
+            ov = {}
+            if args.steps:
+                ov['steps'] = args.steps
+            if args.first_step:
+                ov['first_step'] = args.first_step
+            if args.daily:
+                ov['daily'] = True
+            if args.no_energy:
+                ov['no_energy'] = True
+            if args.sample_data is not None:
+                ov['sample_data'] = args.sample_data
             study = config.load(path, log=log, device=args.device,
-                                dtype=args.dtype, core=args.core)
+                                dtype=args.dtype, core=args.core,
+                                overrides=ov)
             case = study.case
         else:
             study = None
@@ -149,8 +170,20 @@ def cmd_run(args):
     return 0
 
 
+_CONFIG_UNUSED = (('steps', '--steps'), ('first_step', '--first-step'),
+                  ('daily', '--daily'), ('no_energy', '--no-energy'),
+                  ('sample_data', '--sample-data'), ('core', '--core'),
+                  ('no_history', '--no-history'),
+                  ('exact_math', '--exact-math'),
+                  ('progress', '--progress'), ('gpus', '--gpus'))
+
+
 def cmd_run_config(args):
     import torch
+    given = [flag for k, flag in _CONFIG_UNUSED if getattr(args, k, None)]
+    if given:
+        raise SystemExit('run --config does not use %s; set them in the '
+                         'configuration file' % ', '.join(given))
     from .coupling import TorchVIC
     log = (lambda *a: None) if args.quiet else print
     m = TorchVIC.from_config(args.config, log=log, device=args.device,
@@ -319,7 +352,8 @@ def build_parser():
                         'processes) and merge into the files one process '
                         'writes, value for value; global file input, VIC 5 '
                         'history only')
-    r.add_argument('--core', default=None, choices=['5.0.1', '5.1.0', 'vicwur3'],
+    r.add_argument('--core', default=None,
+                   choices=['5.0.1', '5.1.0', 'vicwur3'],
                    help='the VIC release whose physics to run (default '
                         '5.1.0, or the study file\'s case.core; 5.0.1 is '
                         'the default of 0.4.7 and before)')
