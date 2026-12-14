@@ -81,7 +81,9 @@ irrigation withdrawals to the routing or reservoir connectors is not provided
 * a declared `dependencies` entry is also an ordering edge (the dependency
   computes first); a cycle of dependencies alone is refused;
 * a step is committed only when every due connector validated and the water
-  ledger closed; otherwise nothing changes (transactional commit).
+  ledger closed; otherwise nothing changes (transactional commit; if a
+  connector's commit itself raises, the connectors whose commit had run stay
+  committed, see [Architecture](ARCHITECTURE.md)).
 
 ## Order of work in one day
 
