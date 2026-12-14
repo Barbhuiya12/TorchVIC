@@ -269,11 +269,23 @@ class GlobalParam(object):
                     CONSTANTS_HONOURED))))
         return out
 
+    def last(self, key):
+        """The tokens of the key's last line that has any, or [].
+
+        VIC reads the file once, top to bottom, and each branch assigns
+        its option as it meets the line (`sscanf(cmdstr, "%*s %hu",
+        &global_param.endmonth)`, image get_global_param.c:40-135), so a
+        line appended to override an earlier one decides the run. A line
+        with the key and nothing after it assigns nothing -- sscanf finds
+        no token -- and the earlier value stands."""
+        for rest in reversed(self.raw.get(key.upper(), ())):
+            if rest:
+                return rest
+        return []
+
     def get(self, key, default=None, index=0):
-        v = self.raw.get(key.upper())
-        if not v or not v[0]:
-            return default
-        return v[0][index]
+        rest = self.last(key)
+        return rest[index] if rest else default
 
     def get_int(self, key, default=None):
         """An integer option, or `default` if absent or not a number.
@@ -292,6 +304,14 @@ class GlobalParam(object):
             return default
 
     def get_bool(self, key, default=False):
+        if key.upper() == 'SNOW_BAND':
+            # The image driver turns SNOW_BAND on when a line says TRUE and
+            # never turns it off again (get_global_param.c:475-480: the
+            # assignment sits inside `if (str_to_bool(flgstr))`), so one
+            # TRUE line holds whatever lines follow it.
+            lines = self.raw.get('SNOW_BAND', ())
+            if any(r and str(r[0]).upper() in ('TRUE', '1') for r in lines):
+                return True
         v = self.get(key)
         return default if v is None else str(v).upper() in ('TRUE', '1')
 

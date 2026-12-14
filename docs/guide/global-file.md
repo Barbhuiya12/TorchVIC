@@ -2,7 +2,10 @@
 
 The global parameter file is VIC 5's run description, and TorchVIC reads
 it as VIC 5's image driver does: one option per line, `KEY value`,
-comments after `#`, the last line of a repeated key winning. This page
+comments after `#`, the last line of a repeated key winning (a line with
+the key and no value assigns nothing, and the earlier value stands;
+`SNOW_BAND TRUE` and `NOFLUX TRUE` are never turned off again by a later
+FALSE line, because VIC assigns them only on TRUE). This page
 goes through UW-Hydro's Walnut Gulch file block by block. The exhaustive
 table of every key and value, with what TorchVIC does for each, is
 [Options, value by value](../OPTIONS.md). The few options that have no
