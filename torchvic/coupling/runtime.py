@@ -104,7 +104,7 @@ def _same_areas(grid, first, a, second, b):
     conversion between depth and volume (and the water a module books)
     uses the one the runtime keeps."""
     if a.area is None or b.area is None:
-        return
+        return 0.0
     x = torch.as_tensor(a.area, dtype=torch.float64, device='cpu')
     y = torch.as_tensor(b.area, dtype=torch.float64, device='cpu')
     rel = ((x - y).abs() / x.abs().clamp(min=1e-300)).max()
@@ -113,6 +113,7 @@ def _same_areas(grid, first, a, second, b):
             'grid %r has different areas in %s and %s (largest relative '
             'difference %.3g): the same depth would be a different volume '
             'in each module' % (grid, first, second, float(rel)))
+    return float(rel)
 
 
 class Runtime(object):
@@ -286,7 +287,9 @@ class Runtime(object):
                         raise CouplingError(
                             'grid %r is declared with %d and %d elements'
                             % (g.name, old.n, g.n))
-                    _same_areas(g.name, declared[g.name], old, name, g)
+                    self.ledger.area_rtol = max(
+                        self.ledger.area_rtol,
+                        _same_areas(g.name, declared[g.name], old, name, g))
                     if g.area is None:
                         continue        # keep the declaration that has areas
                 grids[g.name] = g

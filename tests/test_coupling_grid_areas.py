@@ -23,7 +23,8 @@ def test_different_areas_for_one_grid_are_refused():
 
 
 @pytest.mark.parametrize('b', [1.0e6, 1.0e6 * (1 + 1e-9),
-                               float(torch.tensor(1.0e6 * 1.1).float()) / 1.1])
+                               # the size of a float32 rounding of an area
+                               1.0e6 * (1 + 6e-8)])
 def test_equal_areas_up_to_rounding_run(b):
     m = _model(1.0e6, b).initialize()
     m.run()

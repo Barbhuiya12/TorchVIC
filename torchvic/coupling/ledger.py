@@ -154,6 +154,10 @@ class Ledger(object):
             raise ValueError("ledger on_violation must be 'reject' or "
                              "'warn', not %r" % (on_violation,))
         self.factor = float(factor)
+        #: largest relative difference between two declarations of one
+        #: grid's areas that the runtime accepted as equal: a module books
+        #: depth * its own area, the connection moves depth * the kept area
+        self.area_rtol = 0.0
         self.on_violation = on_violation
         self.transfers = []
         self.balances = []
@@ -326,7 +330,7 @@ class Ledger(object):
         for name, a in per.items():
             s_, g_ = sent.get(name, 0.0), got.get(name, 0.0)
             slack = a['slack'] + self.factor * 2.220446049250313e-16 * (
-                abs(s_) + abs(g_))
+                abs(s_) + abs(g_)) + self.area_rtol * (abs(s_) + abs(g_))
             for what, booked, moved in (('Q_out', a['Q'], s_),
                                         ('I_ext', a['I'], g_)):
                 # only water that went through a connection is compared: a
