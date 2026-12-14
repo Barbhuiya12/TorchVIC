@@ -571,7 +571,58 @@ def config_digest(cfg):
                 if isinstance(b, dict) else b)
             for m, b in keep['modules'].items()}
     return hashlib.sha256(json.dumps(keep, sort_keys=True,
-                                     default=str).encode()).hexdigest()
+                                     default=_digest_value).encode()
+                          ).hexdigest()
+
+
+def _tensor_array(t):
+    """A tensor as (numpy array, torch dtype name or None), or (None, None)
+    when numpy cannot hold it exactly.  bfloat16 and float8 go through
+    float32, which holds every value of them, and keep their torch dtype name;
+    a conjugate or negative view is resolved first.  A sparse or other
+    non-strided layout, a quantised tensor, a complex32 tensor and the
+    sub-byte integer types have no numpy form here."""
+    if t.layout != torch.strided:
+        return None, None
+    try:
+        t = t.detach().cpu().resolve_conj().resolve_neg()
+        try:
+            return t.numpy(), None
+        except TypeError:
+            if t.is_floating_point():
+                return t.to(torch.float32).numpy(), str(t.dtype)
+    except (TypeError, RuntimeError, NotImplementedError):
+        pass                        # e.g. a meta tensor has no data
+    return None, None
+
+
+def _digest_value(o):
+    """What json cannot write, for the digest.  An array or tensor of any
+    size (not of object dtype) is written as its dtype, its shape (taken from
+    the array, so a 0-d array and a 1-element array differ) and the SHA-256
+    of its values in C order; a masked array has its mask hashed as well, and
+    the values under a masked element are part of the digest.  str() of an
+    array longer than 1000 elements elides the middle and str() of a smaller
+    one prints 8 significant digits, so different arrays could have one
+    digest.  A tensor that numpy cannot hold (see _tensor_array) and anything
+    else is written by str(), which is what the 0.4.10 digest used for
+    everything, so no input that 0.4.10 accepted raises here."""
+    import numpy as np
+    dtype = None
+    if torch.is_tensor(o):
+        a, dtype = _tensor_array(o)
+        if a is None:
+            return str(o)
+    else:
+        a = o
+    if isinstance(a, np.ndarray) and not a.dtype.hasobject:
+        out = dict(array=[dtype or str(a.dtype), list(a.shape),
+                          hashlib.sha256(np.asarray(a).tobytes()).hexdigest()])
+        if isinstance(a, np.ma.MaskedArray):
+            out['mask'] = hashlib.sha256(
+                np.ma.getmaskarray(a).tobytes()).hexdigest()
+        return out
+    return str(o)
 
 
 class CheckpointManager(object):
@@ -607,6 +658,10 @@ class CheckpointManager(object):
             raise CouplingError('%s is not a coupling checkpoint' % path)
         if blob['digest'] != self.digest:
             raise CouplingError('%s was written by another configuration '
-                                '(modules, connections or settings differ)'
+                                '(modules, connections or settings differ). '
+                                'A checkpoint written by TorchVIC 0.4.10 or '
+                                'earlier for a configuration with array or '
+                                'tensor options cannot be restored: the '
+                                'digest of such options changed'
                                 % path)
         return blob

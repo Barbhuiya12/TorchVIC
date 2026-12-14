@@ -60,7 +60,20 @@ described in [Water accounting](WATER_ACCOUNTING.md)). `output.history`
 switches the history streams; `output.ledger` switches `ledger.csv`,
 `coupled.csv`, `transfers.csv` and `run_report.json` (they are also off when
 `ledger.enabled` is false). A checkpoint is written every `checkpoint.every`
-steps to `checkpoint.path`.
+steps to `checkpoint.path`. A checkpoint stores a digest of its configuration and a
+restart from a checkpoint with another digest stops with an error. An option
+given as a numpy array or a tensor (`area`, `cell_uh`, `net`, ...) enters the
+digest by its dtype, shape and values, whatever its size. The shape is that of
+the array, so a scalar (0-d) array, a one-element array and a (1, 1) array are
+three different options. A masked array enters with its mask as well, and a
+bfloat16 or float8 tensor with its torch dtype. A tensor that numpy cannot
+hold (a sparse or other non-strided layout, a quantised tensor) enters by its
+printed form, as in 0.4.10; the printed form of a large tensor omits elements,
+so give such an option as a dense array. A checkpoint written by TorchVIC
+0.4.10 or earlier for a configuration with an array or tensor option that
+enters by its values is therefore refused and cannot be restored; a
+configuration without array options keeps its digest. The digest of a path
+option covers the path, not the contents of the file.
 
 ## Technical details
 
