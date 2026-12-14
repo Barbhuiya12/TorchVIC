@@ -217,6 +217,7 @@ class Case(object):
         path = gp.get('INIT_STATE') if gp is not None else None
         if not path or str(path).upper() == 'FALSE':
             return None
+        path = gp.path_of('INIT_STATE')
         if getattr(self, '_init_state_cache', None) is None:
             if not os.path.isfile(str(path)):
                 # VIC stops at the open (vic_restore.c 5.1.0:46-50)

@@ -833,6 +833,9 @@ def save_plan(case):
     if not name:
         return None
     refuse_unsupported(case)
+    # like the other file names: variables expanded, relative to the
+    # global file's directory
+    name = gp.path_of('STATENAME')
     y, m, d = (gp.get_int('STATEYEAR') or 0, gp.get_int('STATEMONTH') or 0,
                gp.get_int('STATEDAY') or 0)
     sec = gp.get_int('STATESEC') or 0
