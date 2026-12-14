@@ -89,6 +89,7 @@ tensors; the host reads the clock once per block of `block` steps (CUDA
 graph of the whole block on a GPU). Steps after the end of the interval
 have dt = 0 and change nothing.
 """
+import contextlib
 import math
 import sys
 import warnings
@@ -165,6 +166,10 @@ class FloodEngine(object):
         self.device = torch.device(device if device is not None else
                                    ('cuda' if torch.cuda.is_available()
                                     else 'cpu'))
+        if self.device.type == 'cuda' and self.device.index is None:
+            # 'cuda' means the current device at construction: the state is
+            # allocated there, so the engine keeps that index
+            self.device = torch.device('cuda', torch.cuda.current_device())
         self.dtype = dtype
         z = torch.as_tensor(dem, dtype=torch.float64)
         if z.dim() != 2 or min(z.shape) < 3:
@@ -666,6 +671,23 @@ class FloodEngine(object):
     # ------------------------------------------------------------------
     # block execution
     # ------------------------------------------------------------------
+    def _scope_device(self):
+        """The CUDA device the engine's launches belong to (None on CPU)."""
+        return self.device if self.device.type == 'cuda' else None
+
+    def _on_device(self):
+        """Context in which the engine's device is the current CUDA device.
+
+        Tensor operations follow their operands' device, but a Triton launch,
+        a CUDA stream and a CUDA graph capture use the current device. With
+        the state on cuda:1 and cuda:0 current, a kernel would run on cuda:0
+        with cuda:1 pointers. The previous current device is restored on
+        exit."""
+        dev = self._scope_device()
+        if dev is None:
+            return contextlib.nullcontext()
+        return torch.cuda.device(dev)
+
     def _block(self):
         for _ in range(self.block):
             self._step_fn()
@@ -803,27 +825,28 @@ class FloodEngine(object):
             self._scatter_points(src, self.pq[:np_] / A)
         self.src.copy_(src)
         self.hmax.copy_(self.h)
-        self._prepare()
-        if self._stepper is not None:
-            self._stepper.begin()
-        # Steps after the interval end are exact no-ops (the clock clip /
-        # `live` masks of every scheme), so blocks may be launched ahead of
-        # the host's look at t_rel without changing any result: the first
-        # look comes after as many blocks as the previous interval needed
-        # less one, then one block at a time. A steady run polls ~2 times
-        # per interval instead of once per block.
-        nblocks = 0
-        ahead = max(getattr(self, '_last_blocks', 1) - 1, 1)
-        while True:
-            for _ in range(ahead):
-                self._run_block()
-                nblocks += 1
-            ahead = 1
-            if float(self.t_rel) >= T:
-                break
-        self._last_blocks = nblocks
-        if self._stepper is not None:
-            self._stepper.finish()
+        with self._on_device():
+            self._prepare()
+            if self._stepper is not None:
+                self._stepper.begin()
+            # Steps after the interval end are exact no-ops (the clock clip
+            # / `live` masks of every scheme), so blocks may be launched
+            # ahead of the host's look at t_rel without changing any result:
+            # the first look comes after as many blocks as the previous
+            # interval needed less one, then one block at a time. A steady
+            # run polls ~2 times per interval instead of once per block.
+            nblocks = 0
+            ahead = max(getattr(self, '_last_blocks', 1) - 1, 1)
+            while True:
+                for _ in range(ahead):
+                    self._run_block()
+                    nblocks += 1
+                ahead = 1
+                if float(self.t_rel) >= T:
+                    break
+            self._last_blocks = nblocks
+            if self._stepper is not None:
+                self._stepper.finish()
         S1t = self.h.to(torch.float64).sum() * self.area
         # the interval's one bulk read: accumulators and both storages
         parts = [self.acc.to(torch.float64), S0t.reshape(1), S1t.reshape(1)]
