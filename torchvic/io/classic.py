@@ -213,7 +213,7 @@ class ClassicOptions(object):
             raise ValueError('ROOT_ZONES must be a positive integer in the '
                              'global file; the vegetation parameter file '
                              'cannot be read without it')
-        sb = g.raw.get('SNOW_BAND', [[]])[0]
+        sb = g.last('SNOW_BAND')      # the last line, as VIC assigns it
         self.snow_bands = int(sb[0]) if sb else 1      # :78
         self.snowband_file = (_resolve(g, sb[1]) if len(sb) > 1 else None)
         if self.snow_bands > 1 and not self.snowband_file:
