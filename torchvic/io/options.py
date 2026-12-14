@@ -908,7 +908,9 @@ def markdown():
     L = ['# VIC 5 image-driver options in TorchVIC', '',
          'Generated from `torchvic/io/options.py` (`python -m '
          'torchvic.io.options > docs/OPTIONS.md`, and `python -m '
-         'torchvic.io.options README.md` for the README\'s summary); '
+         'torchvic.io.options FILE.md` to refresh the options block '
+         'between the `options:begin` and `options:end` markers of a file '
+         'that carries them; a file without the markers is left unchanged); '
          '`tests/test_verification_matrix.py` fails when this file and the '
          'code disagree.', '',
          'Every key VIC 5.1.0\'s image driver reads from the global '
@@ -997,8 +999,9 @@ if __name__ == '__main__':                                  # pragma: no cover
     # python -m torchvic.io.options README.md    -> its options block, in place
     import sys
     if len(sys.argv) > 1:
-        t = open(sys.argv[1]).read()
+        with open(sys.argv[1]) as f:
+            new = readme_block(f.read())       # build first, write after
         with open(sys.argv[1], 'w') as f:
-            f.write(readme_block(t))
+            f.write(new)
     else:
         sys.stdout.write(markdown())

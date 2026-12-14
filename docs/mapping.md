@@ -9,25 +9,26 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 | `Case.kwargs` | 160 | `generate_default_state.c:106` |
 | `Case._init_state` | 202 | `vic_restore.c:46-50` |
 | `Case.contract_bands` | 282 | `vic_run.c:325-330`, `put_data.c:433-437`, `surface_fluxes.c:1023-1025`, `put_data.c:456`, `put_data.c:115-132`, `put_data.c:424-429` |
-| `surface_reference_heights` | 580 | `vic_run.c:259-264`, `CalcAerodynamic.c:50-112` |
-| `resolve_wind_h` | 627 | `vic_run.c:219`, `initialize_global.c:58` |
-| `daily_by_off_gmt` | 705 | `vic_force.c:395-414`, `surface_fluxes.c:258-269` |
-| `image_options` | 845 | `initialize_options.c:23-70`, `get_global_param.c:849-853`, `initialize_options.c:51`, `vic_run.c:106-114`, `initialize_global.c:58` |
-| `check_inputs` | 947 | `vic_init.c:1016`, `vic_init.c:270-281`, `vic_init.c:1281-1330`, `vic_init.c:691-700`, `read_soilparam.c:574-586`, `vic_init.c:957-1000`, `vic_init.c:984-992`, `vic_init.c:974-983` ... |
-| `window` | 1067 | `get_global_param.c:686-768`, `get_global_param.c:686-702`, `get_global_param.c:718-723` |
-| `_snow_possible` | 1116 | `forcing_utils.c:86-100` |
-| `_expand_bands` | 1155 | `surface_fluxes.c:358-359`, `vic_run.c:326-330`, `solve_snow.c:130`, `penman.c:190`, `vic_init.c:1020-1034` |
-| `expand_bands_forcing` | 1197 | `put_data.c:115-132` |
-| `ForceCase.run` | 1276 | `vicNl.c:178-376` |
-| `_load_force` | 1329 | `get_global_param.c:590-593`, `read_soilparam.c:934`, `initialize_atmos.c:218` |
-| `_force_extras` | 1409 | `initialize_atmos.c:1597-1600`, `initialize_atmos.c:243-251` |
-| `load` | 1484 | `vicNl.c:447-455`, `vic_force.c:404-412`, `init_library.c:47`, `get_global_param.c:550-553`, `get_global_param.c:590-593`, `surface_fluxes.c:258-269`, `initialize_atmos.c:1588-1700`, `vic_force.c:453` ... |
+| `Case.ensemble` | 429 | `surface_fluxes.c:258-269` |
+| `surface_reference_heights` | 633 | `vic_run.c:259-264`, `CalcAerodynamic.c:50-112` |
+| `resolve_wind_h` | 680 | `vic_run.c:219`, `initialize_global.c:58` |
+| `daily_by_off_gmt` | 758 | `vic_force.c:395-414`, `surface_fluxes.c:258-269` |
+| `image_options` | 898 | `initialize_options.c:23-70`, `get_global_param.c:849-853`, `initialize_options.c:51`, `vic_run.c:106-114`, `initialize_global.c:58` |
+| `check_inputs` | 1000 | `vic_init.c:1016`, `vic_init.c:270-281`, `vic_init.c:1281-1330`, `vic_init.c:691-700`, `read_soilparam.c:574-586`, `vic_init.c:957-1000`, `vic_init.c:984-992`, `vic_init.c:974-983` ... |
+| `window` | 1120 | `get_global_param.c:686-768`, `get_global_param.c:686-702`, `get_global_param.c:718-723` |
+| `_snow_possible` | 1169 | `forcing_utils.c:86-100` |
+| `_expand_bands` | 1208 | `surface_fluxes.c:358-359`, `vic_run.c:326-330`, `solve_snow.c:130`, `penman.c:190`, `vic_init.c:1020-1034` |
+| `expand_bands_forcing` | 1250 | `put_data.c:115-132` |
+| `ForceCase.run` | 1329 | `vicNl.c:178-376` |
+| `_load_force` | 1382 | `get_global_param.c:590-593`, `read_soilparam.c:934`, `initialize_atmos.c:218` |
+| `_force_extras` | 1462 | `initialize_atmos.c:1597-1600`, `initialize_atmos.c:243-251` |
+| `load` | 1537 | `vicNl.c:447-455`, `crop_init.c:157-163`, `vic_force.c:404-412`, `init_library.c:47`, `get_global_param.c:550-553`, `get_global_param.c:590-593`, `surface_fluxes.c:258-269`, `vic_force.c:453` ... |
 
 ## `torchvic/cli.py`
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `build_parser` | 302 | `put_data.c:538-552` |
+| `build_parser` | 301 | `put_data.c:538-552` |
 
 ## `torchvic/core/atmos.py`
 
@@ -114,17 +115,17 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `thermal_properties` | 111 | `vic_init.c:557-575`, `soil_conduction.c:711-716` |
-| `estimate_T1` | 155 | `estimate_T1.c:52-58`, `func_surf_energy_bal.c:401-403`, `calc_surf_energy_bal.c:198-199` |
-| `layer_temperatures_quick_flux` | 176 | `soil_conduction.c:598-628` |
-| `stability_correction` | 198 | `StabilityCorrection.c:34-80` |
-| `_residual` | 232 | `surface_fluxes.c:585`, `calc_surf_energy_bal.c:231-238`, `func_surf_energy_bal.c:662`, `calc_surf_energy_bal.c:232`, `func_surf_energy_bal.c:561-574`, `canopy_evap.c:160`, `calc_surf_energy_bal.c:379-384`, `func_surf_energy_bal.c:868` ... |
-| `solve_surface_temperature` | 637 | `calc_surf_energy_bal.c:273-274`, `root_brent.c:169-179`, `calc_surf_energy_bal.c:265-268` |
-| `solve_canopy_air_temp` | 762 | `calc_atmos_energy_bal.c:73-102`, `root_brent.c:169-179`, `func_atmos_energy_bal.c:34-40` |
-| `_surface_step` | 806 | `calc_surf_energy_bal.c:397-431`, `calc_surf_energy_bal.c:532`, `calc_surf_energy_bal.c:593-599`, `vic_init.c:825-827`, `frozen_soil.c:47-49`, `vic_init.c:712-714`, `put_data.c:913-925` |
-| `water_balance_ground_flux` | 945 | `calc_surf_energy_bal.c:542-545`, `calc_surf_energy_bal.c:593-602`, `frozen_soil.c:66-69`, `surface_fluxes.c:389`, `generate_default_state.c:110-114`, `initialize_options.c:39`, `func_surf_energy_bal.c:385-391` |
-| `reference_height` | 988 | `vic_run.c:259-264` |
-| `surface_attenuation` | 994 | `vic_run.c:222-225` |
+| `thermal_properties` | 115 | `vic_init.c:557-575`, `soil_conduction.c:711-716` |
+| `estimate_T1` | 159 | `estimate_T1.c:52-58`, `func_surf_energy_bal.c:401-403`, `calc_surf_energy_bal.c:198-199` |
+| `layer_temperatures_quick_flux` | 180 | `soil_conduction.c:598-628` |
+| `stability_correction` | 202 | `StabilityCorrection.c:34-80` |
+| `_residual` | 236 | `surface_fluxes.c:585`, `calc_surf_energy_bal.c:231-238`, `func_surf_energy_bal.c:662`, `calc_surf_energy_bal.c:232`, `func_surf_energy_bal.c:561-574`, `canopy_evap.c:160`, `calc_surf_energy_bal.c:379-384`, `func_surf_energy_bal.c:868` ... |
+| `solve_surface_temperature` | 641 | `calc_surf_energy_bal.c:273-274`, `root_brent.c:169-179`, `calc_surf_energy_bal.c:265-268` |
+| `solve_canopy_air_temp` | 766 | `calc_atmos_energy_bal.c:73-102`, `root_brent.c:169-179`, `func_atmos_energy_bal.c:34-40` |
+| `_surface_step` | 810 | `calc_surf_energy_bal.c:397-431`, `put_data.c:538-552`, `calc_surf_energy_bal.c:532`, `calc_surf_energy_bal.c:593-599`, `vic_init.c:825-827`, `frozen_soil.c:47-49`, `vic_init.c:712-714`, `put_data.c:913-925` |
+| `water_balance_ground_flux` | 953 | `calc_surf_energy_bal.c:542-545`, `calc_surf_energy_bal.c:593-602`, `frozen_soil.c:66-69`, `surface_fluxes.c:389`, `generate_default_state.c:110-114`, `initialize_options.c:39`, `func_surf_energy_bal.c:385-391` |
+| `reference_height` | 996 | `vic_run.c:259-264` |
+| `surface_attenuation` | 1002 | `vic_run.c:222-225` |
 
 ## `torchvic/core/frozen.py`
 
@@ -190,8 +191,8 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 | `compute_lake_params` | 2707 | `compute_lake_params.c:34-90`, `initialize_parameters.c:78` |
 | `read_lakeparam` | 2757 | `read_lakeparam.c:36-206` |
 | `initial_lake_state` | 2843 | `initialize_lake.c:35-235`, `initialize_lake.c:45-48` |
-| `calc_rainonly` | 2915 | `calc_rainonly.c:15-35` |
-| `lake_step` | 2931 | `vic_run.c:155-482`, `calc_rainonly.c:15-35` |
+| `calc_rainonly` | 2918 | `calc_rainonly.c:15-35` |
+| `lake_step` | 2934 | `vic_run.c:155-482`, `calc_rainonly.c:15-35` |
 
 ## `torchvic/core/snow.py`
 
@@ -217,9 +218,9 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `band_factors` | 58 | `vic_init.c:1011-1059`, `vic_init.c:980`, `vic_init.c:1049`, `vic_init.c:988-996`, `vic_init.c:1016`, `vic_init.c:1058-1059`, `vic_init.c:1005-1010`, `read_snowband.c:79-85` ... |
-| `one_band_for_crop` | 162 | `vicNl.c:447-455` |
-| `contract` | 192 | `vic_run.c:349-422` |
+| `band_factors` | 59 | `vic_init.c:1011-1059`, `vic_init.c:980`, `vic_init.c:1049`, `vic_init.c:988-996`, `vic_init.c:1016`, `vic_init.c:1058-1059`, `vic_init.c:1005-1010`, `read_snowband.c:79-85` ... |
+| `one_band_for_crop` | 164 | `vicNl.c:447-455` |
+| `contract` | 194 | `vic_run.c:349-422` |
 
 ## `torchvic/core/soil.py`
 
@@ -260,15 +261,15 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 |---|---|---|
 | `calc_rc` | 43 | `penman.c:83-87`, `penman.c:87` |
 | `root_fractions` | 148 | `calc_root_fraction.c:165-168` |
-| `root_fractions_w3` | 306 | `calc_root_fraction.c:58-183` |
-| `_root_walk_w3` | 345 | `interpoloation.c:33-40` |
-| `transpiration` | 463 | `canopy_evap.c:296-307`, `surface_fluxes.c:737` |
-| `VegMosaic.__init__` | 818 | `solve_snow.c:255-277`, `calc_surf_energy_bal.c:165-175`, `func_surf_energy_bal.c:797-805`, `read_vegparam.c:444-456`, `vic_init.c:186-196`, `surface_fluxes.c:524`, `read_veglib.c:162-192`, `vic_run.c:259-264` ... |
-| `VegMosaic.step` | 996 | `func_surf_energy_bal.c:663-664`, `vic_run.c:245-247`, `func_surf_energy_bal.c:756`, `calc_surf_energy_bal.c:605-612`, `canopy_evap.c:500-524`, `func_surf_energy_bal.c:762-791`, `solve_snow.c:154-156`, `vic_run.c:219-225` ... |
-| `VegMosaic.evap_per_tile` | 1495 | `canopy_evap.c:78-98`, `canopy_evap.c:88-90`, `canopy_evap.c:134-140`, `arno_evap.c:164` |
-| `canopy_wetness` | 1835 | `canopy_evap.c:99` |
-| `aerodynamic_resistance_overstory` | 1922 | `vic_run.c:256`, `vic_run.c:258-263` |
-| `canopy_interception` | 2052 | `canopy_evap.c:609-611` |
+| `root_fractions_w3` | 306 | `calc_root_fraction.c:58-183`, `vic_init.c:1259-1267` |
+| `_root_walk_w3` | 345 | `calc_root_fraction.c:58-183`, `vic_init.c:1259-1267`, `interpoloation.c:33-40`, `calc_root_fraction.c:137` |
+| `transpiration` | 465 | `canopy_evap.c:302`, `canopy_evap.c:341-372`, `canopy_evap.c:290-296`, `canopy_evap.c:296-307`, `surface_fluxes.c:737`, `canopy_evap.c:234-258`, `canopy_evap.c:355`, `canopy_evap.c:360-372` |
+| `VegMosaic.__init__` | 820 | `solve_snow.c:255-277`, `calc_surf_energy_bal.c:165-175`, `func_surf_energy_bal.c:797-805`, `read_vegparam.c:444-456`, `vic_init.c:186-196`, `surface_fluxes.c:524`, `read_veglib.c:162-192`, `vic_run.c:259-264` ... |
+| `VegMosaic.step` | 998 | `func_surf_energy_bal.c:663-664`, `vic_run.c:245-247`, `func_surf_energy_bal.c:756`, `calc_surf_energy_bal.c:605-612`, `canopy_evap.c:500-524`, `func_surf_energy_bal.c:762-791`, `solve_snow.c:154-156`, `vic_run.c:219-225` ... |
+| `VegMosaic.evap_per_tile` | 1497 | `canopy_evap.c:78-98`, `canopy_evap.c:88-90`, `canopy_evap.c:134-140`, `arno_evap.c:164` |
+| `canopy_wetness` | 1837 | `canopy_evap.c:99` |
+| `aerodynamic_resistance_overstory` | 1924 | `vic_run.c:256`, `vic_run.c:258-263` |
+| `canopy_interception` | 2054 | `canopy_evap.c:609-611` |
 
 ## `torchvic/coupling/vic.py`
 
@@ -277,8 +278,11 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 | `VicConnector.__init__` | 383 | `irr_use.c:265`, `wu_run_local.c:417-419` |
 | `VicConnector._compute_day_coupled` | 841 | `efr_force.c:194` |
 | `VicConnector._to_cells` | 1083 | `vic_run.c:349-422` |
+| `VicConnector._soil_view` | 1111 | `lu_apply.c:995-1029` |
 | `VicConnector._add_soil_cols` | 1208 | `irr_use.c:265`, `runoff.c:242-268` |
-| `VicConnector.w3_restart` | 1511 | `initialize_soil.c:62-66` |
+| `VicConnector._balance` | 1313 | `put_data.c:537` |
+| `VicConnector.w3_restart` | 1512 | `initialize_soil.c:62-66` |
+| `load_driver` | 1574 | `crop_init.c:157-163` |
 
 ## `torchvic/coupling/connectors/vicwur_co2.py`
 
@@ -291,44 +295,52 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `WurGroup._set_time` | 274 | `vic_image.c:158-166` |
+| `WurGroup.vic_core` | 226 | `func_surf_energy_bal.c:785-786` |
+| `WurGroup._set_time` | 275 | `vic_image.c:158-166` |
 
 ## `torchvic/coupling/connectors/vicwur_crop.py`
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
 | `VicWurCropConnector._init` | 184 | `List.c:9-24` |
-| `VicWurCropConnector.pass1` | 307 | `crop_adjust_requirement.c:7-97` |
-| `VicWurCropConnector._irr_wcr` | 451 | `crop_update_step_vars.c:143-146` |
-| `VicWurCropConnector.wofost_water` | 469 | `irr_use.c:568-603` |
-| `VicWurCropConnector.put_data` | 625 | `crop_output.c:1003-1032` |
-| `VicWurCropConnector.core_hooks` | 648 | `crop_update_step_vars.c:53` |
-| `VicWurCropConnector._w3_reset` | 678 | `plugin_simulation.c:224-237` |
+| `VicWurCropConnector.pass1` | 307 | `crop_adjust_requirement.c:7-97`, `plugin_simulation.c:103-107` |
+| `VicWurCropConnector._irr_wcr` | 452 | `crop_update_step_vars.c:143-146` |
+| `VicWurCropConnector.wofost_water` | 470 | `irr_use.c:568-603` |
+| `VicWurCropConnector.put_data` | 626 | `crop_output.c:1003-1032` |
+| `VicWurCropConnector.core_hooks` | 649 | `update_step_vars.c:56-64`, `crop_update_step_vars.c:53` |
+| `VicWurCropConnector._w3_reset` | 680 | `plugin_simulation.c:224-237` |
+
+## `torchvic/coupling/connectors/vicwur_cropsyst.py`
+
+| function | line | VIC 5.1.0 C source |
+|---|---|---|
+| `VicWurCropSystConnector.core_hooks` | 402 | `vic_force.c:428-441` |
 
 ## `torchvic/coupling/connectors/vicwur_dams.py`
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `VicWurDamsConnector._w3_reset` | 382 | `plugin_simulation.c:231`, `plugin_setup.c:259-261`, `vic_populate_model_state.c:52-68`, `dam_init_library.c:33-62`, `dam_register.c:287` |
+| `VicWurDamsConnector._w3_reset` | 385 | `plugin_simulation.c:231-233`, `plugin_setup.c:259-261`, `vic_populate_model_state.c:52-68`, `dam_init_library.c:33-62`, `dam_register.c:287` |
 
 ## `torchvic/coupling/connectors/vicwur_irrigation.py`
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `VicWurIrrigationConnector.__init__` | 101 | `canopy_evap.c:560-565` |
-| `VicWurIrrigationConnector._link` | 262 | `wu_get_global_param.c:151` |
-| `VicWurIrrigationConnector._available` | 396 | `irr_use.c:455-456` |
-| `VicWurIrrigationConnector.pass3_withdrawn` | 409 | `irr_use.c:531-644`, `irr_use.c:676-681` |
-| `VicWurIrrigationConnector._cell_sum` | 471 | `irr_output.c:136-170` |
-| `VicWurIrrigationConnector.core_hooks` | 506 | `irr_run.c:33-71` |
-| `VicWurIrrigationConnector._w3_reset` | 538 | `irr_init_library.c:34-44`, `initialize_soil.c:62-66` |
+| `VicWurIrrigationConnector.__init__` | 103 | `canopy_evap.c:560-565` |
+| `VicWurIrrigationConnector._link` | 264 | `wu_get_global_param.c:151` |
+| `VicWurIrrigationConnector._available` | 398 | `irr_use.c:455-456` |
+| `VicWurIrrigationConnector.pass3_withdrawn` | 411 | `irr_use.c:531-644`, `irr_use.c:676-681` |
+| `VicWurIrrigationConnector._cell_sum` | 474 | `irr_output.c:136-170` |
+| `VicWurIrrigationConnector.core_hooks` | 522 | `irr_run.c:33-71` |
+| `VicWurIrrigationConnector._w3_reset` | 556 | `irr_init_library.c:34-44`, `initialize_soil.c:62-66` |
 
 ## `torchvic/coupling/connectors/vicwur_landuse.py`
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `VicWurLanduseConnector.at_state` | 226 | `initialize_veg.c:46`, `update_step_vars.c:61` |
-| `VicWurLanduseConnector._w3_reset` | 447 | `vic_init.c:1136-1155`, `utils.c:174-185`, `lu_force.c:69-94`, `initialize_veg.c:46` |
+| `VicWurLanduseConnector.at_state` | 226 | `initialize_veg.c:46`, `update_step_vars.c:61`, `crop_update_step_vars.c:106` |
+| `VicWurLanduseConnector._freeze` | 385 | `vic_run.c:137`, `put_data.c:183` |
+| `VicWurLanduseConnector._w3_reset` | 449 | `vic_init.c:1136-1155`, `utils.c:174-185`, `lu_force.c:69-94`, `initialize_veg.c:46` |
 
 ## `torchvic/coupling/connectors/vicwur_nonrenew.py`
 
@@ -348,16 +360,17 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `thermal_statics` | 85 | `vic_init.c:866-876` |
-| `bands` | 118 | `vic_init.c:1011-1072` |
-| `nonrenew_limit` | 201 | `wu_get_global_param.c:158-174`, `plugin_init_library.c:115` |
-| `crop_block` | 404 | `crop_init.c:157-163` |
+| `crop_tfactor` | 51 | `crop_init.c:157-163` |
+| `thermal_statics` | 87 | `vic_init.c:866-876` |
+| `bands` | 120 | `vic_init.c:1011-1072` |
+| `nonrenew_limit` | 203 | `wu_get_global_param.c:158-174`, `plugin_init_library.c:115` |
+| `crop_block` | 411 | `crop_init.c:157-163` |
 
 ## `torchvic/coupling/connectors/vicwur_wateruse_local.py`
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `VicWurWateruseLocalConnector.sweep_slot` | 139 | `wu_run_local.c:469-540` |
+| `VicWurWateruseLocalConnector.sweep_slot` | 140 | `wu_run_local.c:469-540` |
 
 ## `torchvic/crop/cropsyst/calendars.py`
 
@@ -478,44 +491,14 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 | `dmy_doy` | 217 | `plugin_time_utils.c:127-162` |
 | `setup_from_vicwur` | 231 | `crop_init.c:157-163`, `wofost_init.c:147-195`, `wofost_init.c:340-360` |
 
-## `torchvic/forcing/daily.py`
-
-| function | line | VIC 5.1.0 C source |
-|---|---|---|
-| `local_time_offset` | 68 | `initialize_atmos.c:218-225` |
-| `calc_longwave` | 85 | `calc_longwave.c:34-74` |
-| `_to_steps` | 130 | `initialize_atmos.c:975-977` |
-| `_carbon_forcings` | 310 | `initialize_atmos.c:1588-1700`, `vic_force.c:165-178`, `vic_force.c:172-177` |
-| `_vp_to_hourly` | 361 | `initialize_atmos.c:1230-1275` |
-| `expand_forcing` | 411 | `initialize_atmos.c:493-497`, `initialize_atmos.c:243-251` |
-
-## `torchvic/forcing/mtclim.py`
-
-| function | line | VIC 5.1.0 C source |
-|---|---|---|
-| `svp` | 126 | `svp.c:7-20` |
-| `atm_pres` | 142 | `mtclim_vic.c:1316-1336` |
-| `calc_pet` | 150 | `mtclim_vic.c:1255-1314` |
-| `pulled_boxcar` | 168 | `mtclim_vic.c:1338-1396`, `mtclim_vic.c:1346-1350` |
-| `solar_geometry` | 234 | `mtclim_vic.c:741-920` |
-| `calc_tair` | 471 | `mtclim_vic.c:405-435`, `mtclim_wrapper.c:120-127` |
-| `snowpack` | 483 | `mtclim_vic.c:474-533` |
-| `_effective_annual_precip` | 517 | `mtclim_vic.c:657-737` |
-| `_srad_humidity_onetime` | 543 | `mtclim_vic.c:1098-1224` |
-| `srad_humidity` | 603 | `mtclim_vic.c:565-1096` |
-| `to_hourly` | 716 | `mtclim_wrapper.c:216-277` |
-| `set_max_min_hour` | 752 | `calc_air_temperature.c:137-200` |
-| `hourly_t` | 818 | `calc_air_temperature.c:67-136` |
-| `disaggregate` | 867 | `mtclim_wrapper.c:70-137` |
-
 ## `torchvic/io/build.py`
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `band_mean_elevation` | 28 | `vic_init.c:999-1010`, `read_snowband.c:79-85` |
-| `build_soil` | 172 | `vic_init.c:815-829`, `read_soilparam.c:693-707`, `runoff.c:86-87`, `arno_evap.c:172-175`, `vic_init.c:775`, `read_soilparam.c:287-322`, `soil_conduction.c:17-99`, `read_soilparam.c:542-552` |
-| `build_mosaic` | 303 | `vic_init.c:1094-1098`, `get_global_param.c:82`, `vic_init.c:262-273`, `read_veglib.c:219`, `func_surf_energy_bal.c:762-783`, `read_vegparam.c:444-456`, `read_veglib.c:162-192`, `vic_init.c:186-196` ... |
-| `_bare_albedo` | 704 | `vic_run.c:231-236` |
+| `band_mean_elevation` | 28 | `vic_init.c:1003-1007`, `read_snowband.c:79-85` |
+| `build_soil` | 180 | `vic_init.c:815-829`, `read_soilparam.c:693-707`, `runoff.c:86-87`, `arno_evap.c:172-175`, `vic_init.c:775`, `vic_init.c:815-816`, `runoff.c:88-89`, `read_soilparam.c:287-322` ... |
+| `build_mosaic` | 311 | `vic_init.c:1094-1098`, `get_global_param.c:82`, `vic_init.c:262-273`, `read_veglib.c:219`, `func_surf_energy_bal.c:762-783`, `vic_force.c:428-441`, `calc_root_fraction.c:58-183`, `read_vegparam.c:444-456` ... |
+| `_bare_albedo` | 712 | `vic_run.c:231-236` |
 
 ## `torchvic/io/classic.py`
 
@@ -553,7 +536,7 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `ImageForcing._wanted` | 367 | `set_force_type.c:120-127` |
+| `ImageForcing._wanted` | 431 | `set_force_type.c:120-127` |
 
 ## `torchvic/io/global_param.py`
 
@@ -561,40 +544,42 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 |---|---|---|
 | `GlobalParam.__init__` | 162 | `get_global_param.c:334-352`, `forcing_utils.c:108-148` |
 | `GlobalParam._parse` | 197 | `get_global_param.c:548-565` |
-| `GlobalParam.forcing2_prefix` | 332 | `get_global_param.c:336-338` |
+| `GlobalParam.last` | 272 | `get_global_param.c:40-135` |
+| `GlobalParam.get_bool` | 306 | `get_global_param.c:475-480` |
+| `GlobalParam.forcing2_prefix` | 352 | `get_global_param.c:336-338` |
 
 ## `torchvic/io/history.py`
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `_leap` | 1556 | `make_dmy.c:6` |
-| `check_out_step_42d` | 1577 | `get_global_param.c:757`, `param.c:757` |
-| `out_step_42d` | 1588 | `get_global_param.c:757` |
-| `windows_42d` | 1612 | `put_data.c:198` |
-| `aggregate_42d` | 1637 | `put_data.c:669-684` |
-| `skip_records_42d` | 1651 | `make_dmy.c:163-169` |
-| `Spec42d.__init__` | 1733 | `initialize_global.c:189` |
-| `_check_c_format` | 1775 | `parse_output_info.c:42`, `write_data.c:222` |
-| `default_files_42d` | 1790 | `set_output_defaults.c:63-222` |
-| `parse_output_42d` | 1848 | `close_files.c:51`, `parse_output_info.c:63-70`, `parse_output_info.c:93`, `set_output_defaults.c:41-52`, `parse_output_info.c:83` |
-| `spec_from_streams_42d` | 1988 | `put_data.c:669-684` |
-| `_apply_alma_42d` | 2063 | `put_data.c:699-760` |
-| `depth_42d` | 2095 | `read_soilparam.c:342` |
-| `records_42d` | 2105 | `put_data.c:586-607`, `put_data.c:906-909`, `put_data.c:737` |
-| `write_42d` | 2291 | `put_data.c:198`, `put_data.c:769` |
-| `force_data_42d` | 2495 | `write_forcing_file.c:46-91`, `initialize_atmos.c:655`, `write_forcing_file.c:60-71`, `initialize_atmos.c:1340-1344` |
-| `write_forcing_42d` | 2597 | `write_data.c:126` |
-| `coszen_42d` | 2688 | `initialize_atmos.c:1592-1606` |
+| `_leap` | 1578 | `make_dmy.c:6` |
+| `check_out_step_42d` | 1599 | `get_global_param.c:757`, `param.c:757` |
+| `out_step_42d` | 1610 | `get_global_param.c:757` |
+| `windows_42d` | 1634 | `put_data.c:198` |
+| `aggregate_42d` | 1659 | `put_data.c:669-684` |
+| `skip_records_42d` | 1673 | `make_dmy.c:163-169` |
+| `Spec42d.__init__` | 1755 | `initialize_global.c:189` |
+| `_check_c_format` | 1797 | `parse_output_info.c:42`, `write_data.c:222` |
+| `default_files_42d` | 1812 | `set_output_defaults.c:63-222` |
+| `parse_output_42d` | 1870 | `close_files.c:51`, `parse_output_info.c:63-70`, `parse_output_info.c:93`, `set_output_defaults.c:41-52`, `parse_output_info.c:83` |
+| `spec_from_streams_42d` | 2010 | `put_data.c:669-684` |
+| `_apply_alma_42d` | 2085 | `put_data.c:699-760` |
+| `depth_42d` | 2117 | `read_soilparam.c:342` |
+| `records_42d` | 2127 | `put_data.c:586-607`, `put_data.c:906-909`, `put_data.c:737` |
+| `write_42d` | 2313 | `put_data.c:198`, `put_data.c:769` |
+| `force_data_42d` | 2517 | `write_forcing_file.c:46-91`, `initialize_atmos.c:655`, `write_forcing_file.c:60-71`, `initialize_atmos.c:1340-1344` |
+| `write_forcing_42d` | 2619 | `write_data.c:126` |
+| `coszen_42d` | 2710 | `initialize_atmos.c:1592-1606` |
 
 ## `torchvic/io/options.py`
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `thermal` | 597 | `get_global_param.c:125-130` |
-| `spatial_frost_n` | 634 | `get_global_param.c:221-229` |
-| `atmos_steps_errors` | 656 | `get_global_param.c:816-822`, `get_global_param.c:824-828`, `get_global_param.c:830-836`, `get_global_param.c:838-851` |
-| `treeline` | 692 | `get_global_param.c:189-197` |
-| `check` | 709 | `get_global_param.c:538`, `get_global_param.c:939-945`, `soil_conduction.c:469-615`, `frozen_soil.c:301`, `get_global_param.c:956`, `func_surf_energy_bal.c:449-450`, `get_global_param.c:943-949`, `frozen_soil.c:793-796` ... |
+| `thermal` | 596 | `get_global_param.c:125-130` |
+| `spatial_frost_n` | 633 | `get_global_param.c:221-229` |
+| `atmos_steps_errors` | 655 | `get_global_param.c:816-822`, `get_global_param.c:824-828`, `get_global_param.c:830-836`, `get_global_param.c:838-851` |
+| `treeline` | 691 | `get_global_param.c:189-197` |
+| `check` | 708 | `get_global_param.c:538`, `get_global_param.c:939-945`, `soil_conduction.c:469-615`, `frozen_soil.c:301`, `get_global_param.c:956`, `func_surf_energy_bal.c:449-450`, `get_global_param.c:943-949`, `frozen_soil.c:793-796` ... |
 
 ## `torchvic/io/params.py`
 
@@ -609,8 +594,8 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 |---|---|---|
 | `_node_grid` | 310 | `vic_init.c:833-945`, `vic_init.c:836-846` |
 | `collect` | 334 | `calc_surf_energy_bal.c:690-696`, `snow_melt.c:454`, `calc_surf_energy_bal.c:574-578`, `generate_default_state.c:95-99`, `solve_snow.c:222`, `put_data.c:886-889`, `vic_run.c:181`, `calc_gridcell_avg_albedo.c:60-75` ... |
-| `save_plan` | 828 | `get_global_param.c:875-909`, `get_global_param.c:882-889`, `get_global_param.c:893-908` |
-| `_check_dims` | 901 | `vic_restore.c:885-1100` |
+| `save_plan` | 818 | `get_global_param.c:875-909`, `get_global_param.c:882-889`, `get_global_param.c:893-908` |
+| `_check_dims` | 891 | `vic_restore.c:885-1100` |
 
 ## `torchvic/io/veghist.py`
 
@@ -626,11 +611,12 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 | `gauge_correction` | 240 | `correct_precip.c:19-37` |
 | `snow_forcing_at` | 345 | `CalcAerodynamic.c:97-98`, `CalcAerodynamic.c:42-45`, `SnowPackEnergyBalance.c:183`, `solve_snow.c:242`, `surface_fluxes.c:389`, `SnowPackEnergyBalance.c:252`, `solve_snow.c:156-157`, `snow_melt.c:177` |
 | `_snow_window_set` | 667 | `solve_snow.c:117-141` |
-| `initial_states` | 822 | `generate_default_state.c:75-84`, `solve_snow.c:471-472`, `solve_snow.c:358-372` |
-| `_soil_carbon_step` | 866 | `soil_carbon_balance.c:40-186`, `surface_fluxes.c:1074`, `read_soilparam.c:716-726`, `surface_fluxes.c:1077-1080` |
-| `_wb_thin_pack_` | 951 | `snow_melt.c:322-324`, `surface_fluxes.c:585-591`, `calc_surf_energy_bal.c:542-552`, `calc_surf_energy_bal.c:643-700`, `surface_fluxes.c:637-640`, `solve_snow.c:190`, `CalcAerodynamic.c:97-98`, `vic_run.c:245-263` ... |
-| `_carbon_fluxes` | 1213 | `surface_fluxes.c:402-438`, `canopy_evap.c:300-317`, `read_vegparam.c:124-128`, `canopy_evap.c:279-292`, `canopy_evap.c:258-275`, `surface_fluxes.c:758-776`, `surface_fluxes.c:1059` |
-| `simulate` | 1292 | `put_data.c:538-552`, `vic_run.c:106-114`, `solve_snow.c:117-120`, `canopy_evap.c:287-362`, `initialize_options.c:51`, `generate_default_state.c:106`, `canopy_evap.c:296-307`, `get_global_param.c:849-853` ... |
+| `_snow_season` | 749 | `solve_snow.c:359-366` |
+| `initial_states` | 832 | `generate_default_state.c:75-84`, `solve_snow.c:471-472`, `solve_snow.c:358-372` |
+| `_soil_carbon_step` | 876 | `soil_carbon_balance.c:40-186`, `surface_fluxes.c:1074`, `read_soilparam.c:716-726`, `surface_fluxes.c:1077-1080` |
+| `_wb_thin_pack_` | 961 | `snow_melt.c:322-324`, `surface_fluxes.c:585-591`, `calc_surf_energy_bal.c:542-552`, `calc_surf_energy_bal.c:643-700`, `surface_fluxes.c:637-640`, `solve_snow.c:190`, `CalcAerodynamic.c:97-98`, `vic_run.c:245-263` ... |
+| `_carbon_fluxes` | 1223 | `surface_fluxes.c:402-438`, `canopy_evap.c:300-317`, `read_vegparam.c:124-128`, `canopy_evap.c:279-292`, `canopy_evap.c:258-275`, `surface_fluxes.c:758-776`, `surface_fluxes.c:1059` |
+| `simulate` | 1302 | `put_data.c:538-552`, `vic_run.c:106-114`, `solve_snow.c:117-120`, `canopy_evap.c:287-362`, `initialize_options.c:51`, `generate_default_state.c:106`, `canopy_evap.c:296-307`, `get_global_param.c:849-853` ... |
 
 ## `torchvic/model/lakecell.py`
 
@@ -653,31 +639,31 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `upstream_table` | 56 | `rout_init.c:285-308` |
-| `build_schedule` | 90 | `wu_init.c:203-221`, `wu_init.c:313-330` |
-| `CascadeRouter.rout_run` | 276 | `rout_run.c:48-81` |
-| `CascadeRouter.begin` | 312 | `rout_basin_run.c:66-84` |
-| `CascadeRouter.route` | 343 | `rout_basin_run.c:86-123` |
-| `CascadeRouter.route_group` | 378 | `rout_basin_run.c:86-123` |
-| `CascadeRouter.sweep` | 389 | `plugin_simulation.c:125-138` |
-| `CascadeRouter.outputs` | 449 | `rout_output.c:121-141` |
-| `CascadeRouter.state` | 459 | `rout_state.c:224` |
-| `CascadeRouter.load_state` | 465 | `rout_restore.c:45-55` |
-| `CascadeRouter.ring_sum` | 491 | `wu_run_local.c:474-478`, `wu_nonrenewable.c:257-262` |
-| `CascadeRouter.scale_prop` | 501 | `wu_run_local.c:470-525`, `wu_nonrenewable.c:254-289`, `irr_use.c:166-195`, `wu_run_local.c:472` |
-| `CascadeRouter.head_replace` | 530 | `dam_run.c:110-126` |
-| `CascadeRouter.recompute` | 546 | `wu_run_local.c:527-540` |
+| `upstream_table` | 57 | `rout_init.c:285-308` |
+| `build_schedule` | 91 | `wu_init.c:203-221`, `wu_init.c:313-330` |
+| `CascadeRouter.rout_run` | 277 | `rout_run.c:48-81` |
+| `CascadeRouter.begin` | 313 | `rout_basin_run.c:66-84` |
+| `CascadeRouter.route` | 344 | `rout_basin_run.c:86-123` |
+| `CascadeRouter.route_group` | 379 | `rout_basin_run.c:86-123` |
+| `CascadeRouter.sweep` | 390 | `plugin_simulation.c:125-138` |
+| `CascadeRouter.outputs` | 450 | `rout_output.c:121-141` |
+| `CascadeRouter.state` | 460 | `rout_state.c:224` |
+| `CascadeRouter.load_state` | 466 | `rout_restore.c:45-55` |
+| `CascadeRouter.ring_sum` | 492 | `wu_run_local.c:474-478`, `wu_nonrenewable.c:257-262` |
+| `CascadeRouter.scale_prop` | 502 | `wu_run_local.c:470-525`, `wu_nonrenewable.c:254-289`, `irr_use.c:166-195`, `wu_run_local.c:472` |
+| `CascadeRouter.head_replace` | 531 | `dam_run.c:110-126` |
+| `CascadeRouter.recompute` | 547 | `wu_run_local.c:527-540` |
 
 ## `torchvic/model/routing_cascade_kernels.py`
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `begin_kernel` | 55 | `rout_basin_run.c:66-71` |
-| `_force` | 109 | `rout_basin_run.c:88-96` |
-| `_route_row` | 121 | `rout_basin_run.c:93-102`, `rout_init.c:285-308` |
-| `_route_spread` | 162 | `rout_init.c:285-308` |
-| `_sums` | 199 | `rout_basin_run.c:112-123` |
-| `rout_run_kernel` | 288 | `rout_run.c:48-81` |
+| `begin_kernel` | 58 | `rout_basin_run.c:66-71` |
+| `_force` | 112 | `rout_basin_run.c:88-96` |
+| `_route_row` | 124 | `rout_basin_run.c:93-102`, `rout_init.c:285-308` |
+| `_route_spread` | 165 | `rout_init.c:285-308` |
+| `_sums` | 202 | `rout_basin_run.c:112-123` |
+| `rout_run_kernel` | 291 | `rout_run.c:48-81` |
 
 ## `torchvic/model/state.py`
 
@@ -696,8 +682,8 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `hanasaki_release` | 102 | `dam_operation.c:70-75` |
-| `hanasaki_capacity` | 123 | `dam_operation.c:93-119` |
+| `hanasaki_release` | 110 | `dam_operation.c:70-75` |
+| `hanasaki_capacity` | 131 | `dam_operation.c:93-119` |
 
 ## `torchvic/vicwur/balance.py`
 
@@ -727,7 +713,8 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `VicwurCore.__init__` | 227 | `surface_fluxes.c:1086-1093` |
+| `VicwurCore.__init__` | 231 | `surface_fluxes.c:1086-1093`, `put_data.c:537-538` |
+| `VicwurCore.co2factor_at` | 342 | `canopy_evap.c:302`, `surface_fluxes.c:793` |
 
 ## `torchvic/vicwur/crop_feedback.py`
 
@@ -752,54 +739,54 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `decide` | 105 | `canopy_evap.c:536-565` |
+| `decide` | 104 | `canopy_evap.c:536-565` |
 
 ## `torchvic/vicwur/dams.py`
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `leap_year` | 81 | `vic_time.c:652-673` |
-| `days_per_month` | 95 | `plugin_time_utils.c:109-121` |
-| `array_average` | 165 | `array_average.c:33-56` |
-| `years_running` | 180 | `dam_register.c:57-60` |
-| `climatology` | 185 | `dam_register.c:136-147`, `sort.c:155-165` |
-| `opt_release` | 200 | `dam_operation.c:33-87` |
-| `corr_opt_release` | 210 | `dam_operation.c:93-119` |
-| `k_factor` | 215 | `dam_operation.c:124-135` |
-| `c_factor` | 220 | `dam_operation.c:140-160` |
-| `opt_storage` | 226 | `dam_operation.c:165-186` |
-| `corr_release` | 235 | `dam_operation.c:230-265` |
-| `operate` | 252 | `dam_run.c:33-62` |
-| `operation_start` | 267 | `dam_register.c:33-99` |
-| `service_demand` | 290 | `dam_register.c:200-228` |
-| `_Dams._operate` | 357 | `dam_run.c:33-62`, `dam_run.c:171-186` |
-| `GlobalDams._register_history` | 384 | `dam_register.c:153-170` |
-| `GlobalDams._plan` | 407 | `dam_register.c:104-148` |
-| `GlobalDams.register` | 422 | `dam_register.c:299-340` |
-| `GlobalDams.write_back` | 450 | `dam_run.c:97-127` |
-| `GlobalDams.run` | 463 | `dam_run.c:163-187` |
-| `LocalDams.register` | 478 | `dam_register.c:263-297` |
-| `LocalDams.write_back` | 487 | `dam_run.c:78-91` |
-| `LocalDams.run` | 494 | `dam_run.c:133-157` |
+| `leap_year` | 82 | `vic_time.c:652-673` |
+| `days_per_month` | 96 | `plugin_time_utils.c:109-121` |
+| `array_average` | 166 | `array_average.c:33-56` |
+| `years_running` | 181 | `dam_register.c:57-60` |
+| `climatology` | 186 | `dam_register.c:136-147`, `sort.c:155-165` |
+| `opt_release` | 201 | `dam_operation.c:33-87` |
+| `corr_opt_release` | 211 | `dam_operation.c:93-119` |
+| `k_factor` | 216 | `dam_operation.c:124-135` |
+| `c_factor` | 221 | `dam_operation.c:140-160` |
+| `opt_storage` | 227 | `dam_operation.c:165-186` |
+| `corr_release` | 236 | `dam_operation.c:230-265` |
+| `operate` | 253 | `dam_run.c:33-62` |
+| `operation_start` | 268 | `dam_register.c:33-99` |
+| `service_demand` | 291 | `dam_register.c:200-228` |
+| `_Dams._operate` | 358 | `dam_run.c:33-62`, `dam_run.c:171-186` |
+| `GlobalDams._register_history` | 385 | `dam_register.c:153-170` |
+| `GlobalDams._plan` | 408 | `dam_register.c:104-148` |
+| `GlobalDams.register` | 423 | `dam_register.c:299-340` |
+| `GlobalDams.write_back` | 451 | `dam_run.c:97-127` |
+| `GlobalDams.run` | 464 | `dam_run.c:163-187` |
+| `LocalDams.register` | 479 | `dam_register.c:263-297` |
+| `LocalDams.write_back` | 488 | `dam_run.c:78-91` |
+| `LocalDams.run` | 495 | `dam_run.c:133-157` |
 
 ## `torchvic/vicwur/dams_kernels.py`
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `local_dam_kernel` | 56 | `dam_register.c:263-297` |
-| `global_dam_kernel` | 122 | `dam_register.c:327-339`, `dam_run.c:33-62`, `dam_run.c:97-127` |
+| `local_dam_kernel` | 60 | `dam_register.c:263-297` |
+| `global_dam_kernel` | 126 | `dam_register.c:327-339`, `dam_run.c:33-62`, `dam_run.c:97-127` |
 
 ## `torchvic/vicwur/efr.py`
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `ice_sum` | 78 | `efr_force.c:80-84` |
-| `trial_baseflow` | 89 | `efr_force.c:72-103` |
-| `select_frac` | 122 | `efr_force.c:106-109` |
-| `efr_step` | 143 | `efr_force.c:34-126`, `efr_output.c:107-126` |
-| `cell_moisture` | 189 | `efr_output.c:111-120` |
-| `surface_scale` | 202 | `wu_run_local.c:147-149`, `wu_remote.c:229-231` |
-| `dam_efr` | 211 | `dam_register.c:241` |
+| `ice_sum` | 79 | `efr_force.c:80-84` |
+| `trial_baseflow` | 90 | `efr_force.c:72-103` |
+| `select_frac` | 123 | `efr_force.c:106-109` |
+| `efr_step` | 144 | `efr_force.c:34-126`, `efr_output.c:107-126` |
+| `cell_moisture` | 190 | `efr_output.c:111-120` |
+| `surface_scale` | 203 | `wu_run_local.c:147-149`, `wu_remote.c:229-231` |
+| `dam_efr` | 212 | `dam_register.c:241` |
 
 ## `torchvic/vicwur/forcing.py`
 
@@ -816,36 +803,37 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `paddy_ksat` | 51 | `irr_run.c:62-67` |
-| `offset_step` | 65 | `irr_run.c:123-138` |
-| `liquid_layers` | 83 | `irr_run.c:166-171` |
-| `requirement` | 94 | `irr_run.c:140-217`, `irr_run.c:165-177` |
-| `demand` | 139 | `irr_use.c:62-105` |
-| `apply` | 167 | `irr_use.c:245-269` |
-| `leftover_reapply` | 189 | `irr_use.c:299-323` |
-| `get_withdrawn` | 203 | `irr_use.c:650-687` |
-| `balance_residual` | 253 | `irr_use.c:512-515` |
-| `shortage_stress` | 263 | `irr_run.c:260-372` |
+| `paddy_ksat` | 52 | `irr_run.c:62-67` |
+| `offset_step` | 67 | `irr_run.c:123-138` |
+| `liquid_layers` | 85 | `irr_run.c:166-171` |
+| `requirement` | 96 | `irr_run.c:140-217`, `irr_run.c:165-177` |
+| `demand` | 142 | `irr_use.c:62-105` |
+| `apply` | 170 | `irr_use.c:245-269` |
+| `leftover_reapply` | 192 | `irr_use.c:299-323` |
+| `get_withdrawn` | 206 | `irr_use.c:650-687` |
+| `balance_residual` | 256 | `irr_use.c:512-515` |
+| `shortage_stress` | 266 | `irr_run.c:260-372` |
 
 ## `torchvic/vicwur/landuse.py`
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `map_cv_forcing` | 101 | `lu_force.c:70-91`, `lu_init_library.c:40` |
-| `cv_update` | 122 | `lu_apply.c:995-1029`, `comparisons.c:48-56` |
-| `snow_capacities` | 139 | `lu_support.c:60-73` |
-| `node_capacities` | 149 | `lu_support.c:75-79` |
-| `node_heat_capacity` | 156 | `soil_conduction.c:229-316`, `lu_support.c:253-271` |
-| `lu_heat_capacity_fn` | 197 | `lu_support.c:275`, `lu_support.c:332-350` |
-| `derived_snow` | 219 | `lu_support.c:207-232` |
-| `_pool` | 250 | `lu_apply.c:337-354` |
-| `_post_fixes` | 288 | `lu_apply.c:383-433` |
-| `_paddy_pool` | 334 | `lu_apply.c:92-106` |
-| `_energy` | 374 | `lu_apply.c:657-737`, `lu_support.c:551-559` |
-| `energy_total` | 430 | `lu_support.c:459-469` |
-| `_c_water` | 455 | `lu_support.c:384-400` |
-| `leftover_to_ring` | 466 | `lu_apply.c:815-878`, `lu_apply.c:1032-1138` |
-| `apply` | 529 | `lu_apply.c:1032-1140`, `lu_apply.c:308-309`, `irr_start.c:43-51`, `lu_support.c:227` |
+| `map_cv_forcing` | 102 | `lu_force.c:70-91`, `lu_init_library.c:40` |
+| `cv_update` | 123 | `lu_apply.c:995-1029`, `comparisons.c:48-56` |
+| `snow_capacities` | 140 | `lu_support.c:60-73` |
+| `node_capacities` | 150 | `lu_support.c:75-79` |
+| `node_heat_capacity` | 157 | `soil_conduction.c:229-316`, `lu_support.c:253-271` |
+| `lu_heat_capacity_fn` | 198 | `lu_support.c:275`, `lu_support.c:332-350` |
+| `derived_snow` | 220 | `lu_support.c:207-232` |
+| `band_new_density` | 241 | `snow_utility.c:208-245`, `initialize_parameters.c:154` |
+| `_pool` | 252 | `lu_apply.c:337-354` |
+| `_post_fixes` | 290 | `lu_apply.c:383-433` |
+| `_paddy_pool` | 336 | `lu_apply.c:92-106` |
+| `_energy` | 376 | `lu_apply.c:657-737`, `lu_support.c:551-559` |
+| `energy_total` | 432 | `lu_support.c:459-469` |
+| `_c_water` | 457 | `lu_support.c:384-400` |
+| `leftover_to_ring` | 468 | `lu_apply.c:815-878`, `lu_apply.c:1032-1138` |
+| `apply` | 531 | `lu_apply.c:1032-1140`, `lu_apply.c:308-309`, `irr_start.c:43-51`, `lu_support.c:227` |
 
 ## `torchvic/vicwur/nonrenew.py`
 
@@ -861,15 +849,15 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `plan` | 87 | `vic_image_run.c:59-79`, `full_energy.c:628-650` |
-| `PhaseScheduler._sweep_levels` | 277 | `plugin_simulation.c:124-140` |
+| `plan` | 88 | `vic_image_run.c:59-79`, `full_energy.c:628-650` |
+| `PhaseScheduler._sweep_levels` | 278 | `plugin_simulation.c:124-140` |
 
 ## `torchvic/vicwur/params.py`
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `read_dams` | 233 | `dam_init.c:70-170` |
-| `load_vicwur_inputs` | 805 | `rout_get_global_param.c:94-96` |
+| `read_dams` | 234 | `dam_init.c:70-170` |
+| `load_vicwur_inputs` | 806 | `rout_get_global_param.c:94-96` |
 
 ## `torchvic/vicwur/view.py`
 
@@ -899,7 +887,7 @@ Each row is a TorchVIC function and the VIC 5.1.0 C sources its docstring or com
 
 | function | line | VIC 5.1.0 C source |
 |---|---|---|
-| `wu_local_kernel` | 139 | `wu_run.c:94-109`, `wu_run_local.c:45-53`, `wu_run_local.c:95-170`, `wu_run_local.c:196-248`, `wu_run_local.c:439-469`, `wu_run_local.c:544-561`, `wu_run_local.c:469-540` |
+| `wu_local_kernel` | 142 | `wu_run.c:94-109`, `wu_run_local.c:45-53`, `wu_run_local.c:95-170`, `wu_run_local.c:196-248`, `wu_run_local.c:439-469`, `wu_run_local.c:544-561`, `wu_run_local.c:469-540` |
 
 ## `torchvic/vicwur/wateruse_remote.py`
 
