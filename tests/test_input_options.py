@@ -175,3 +175,13 @@ def test_new_snow_albedo_per_tile_rule():
                   max_snow_albedo=torch.tensor([[0.7, 0.8, 0.9]]))
     assert m.select(torch.tensor([0])).max_snow_albedo.shape == (1, 3)
     assert m.tile(2).max_snow_albedo.shape == (2, 3)
+
+
+def test_readme_regen_does_not_truncate_file_without_markers(tmp_path):
+    import subprocess, sys
+    f = tmp_path / 'x.md'
+    f.write_text('# no markers here\n')
+    r = subprocess.run([sys.executable, '-m', 'torchvic.io.options', str(f)],
+                       capture_output=True)
+    assert r.returncode != 0
+    assert f.read_text() == '# no markers here\n'
