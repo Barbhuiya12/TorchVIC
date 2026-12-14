@@ -21,7 +21,12 @@ UH*exp(-kT l dt) (heat of the runoff itself) and one with UH*(1-exp(-kT l dt))
 
 Withdrawals take load/heat in proportion to the water taken at each site
 (delivered volume / volume passing).  Injected water carries a
-concentration/temperature; point sources inject mass.
+concentration/temperature; point sources inject mass.  Injected water
+relaxes like runoff: its heat V T_inj goes through the decaying router and
+V Te (Te of the injection site's cell at the time of injection) through the
+complement router, so it arrives at Te + (T_inj - Te) exp(-kT t).  T_inj is
+`inject_temp`, or, where none is given, the air temperature of the site's
+cell floored at 0 C (the default of runoff without `t_runoff`).
 """
 import copy
 
@@ -176,6 +181,11 @@ class WaterQuality:
         self.names = list(constituents or {})
         self.temp = None
         self.n_site = router.n_site
+        self.site_cell = (None if site_cells is None else
+                          torch.as_tensor(site_cells, device=dev,
+                                          dtype=torch.long).reshape(-1))
+        self._te_site = None
+        self._tair_site = None
         scalar = lambda k: torch.as_tensor(k).numel() == 1
         depth = None
         if temperature is not None:
@@ -241,10 +251,15 @@ class WaterQuality:
         r = self.r
         r.begin(runoff)
         te = t0 = None
+        self._te_site = self._tair_site = None
         if self.temp is not None:
             te, _ = _heat.equilibrium_temperature(
                 met['t_air'], met['vp'], met['wind'], met['sw'],
                 self.albedo, self.shade)
+            if self.n_site and self.site_cell is not None:
+                self._te_site = self._at_sites(te)
+                self._tair_site = self._at_sites(
+                    met['t_air'].clamp(min=0.0))
             t0 = (met['t_air'].clamp(min=0.0) if t_runoff is None
                   else t_runoff.clamp(min=0.0))
         if self.uniform:
@@ -287,6 +302,33 @@ class WaterQuality:
     def _zeros_cell(self):
         return self._z
 
+    def _te_at_sites(self):
+        """[site] equilibrium temperature of this step at the sites' cells:
+        the relaxation target of water that enters at a site."""
+        if self._te_site is None:
+            raise ValueError('water injected at a site relaxes to the '
+                             'equilibrium temperature of the site\'s cell: '
+                             'pass site_cells to WaterQuality')
+        return self._te_site
+
+    def _t_injected(self, inject_temp):
+        """[site] C of the injected water: `inject_temp` (floored at 0 C), or,
+        where the caller gives none, the air temperature of the site's cell
+        floored at 0 C, the default of runoff without `t_runoff`."""
+        if inject_temp is not None:
+            return inject_temp.clamp(min=0.0)
+        if self._tair_site is None:
+            self._te_at_sites()                 # the error says what is missing
+        return self._tair_site
+
+    def _at_sites(self, x):
+        """[site] values of the per-cell (or scalar) tensor x, at the cells
+        of the router's sites."""
+        x = x.reshape(-1)
+        if x.numel() == 1:
+            return x.expand(self.site_cell.numel())
+        return x.index_select(0, self.site_cell)
+
     def zero_state(self):
         """Zero every state tensor in place (graph replay restarts)."""
         for k in self.r._STATE:
@@ -313,6 +355,8 @@ class WaterQuality:
             return self._sweep_fast(got, withdraw, inject, point, inject_conc,
                                     inject_temp)
         slots = r._slots()
+        tinj = (self._t_injected(inject_temp)
+                if self.temp is not None and inject is not None else None)
         for li, lv in enumerate(r.levels):
             sid, ids = lv['sites'], lv['tree'].ids
             put = None if inject is None else inject[sid].clamp(min=0)
@@ -353,9 +397,9 @@ class WaterQuality:
                     m = q if m is None else m + q
                 if m is not None:
                     c.put(li, sid, m)
-            if (self.temp is not None and inject_temp is not None
-                    and put is not None):
-                self.temp[0].put(li, sid, put * inject_temp[sid].clamp(min=0))
+            if self.temp is not None and put is not None:
+                self.temp[0].put(li, sid, put * tinj[sid])
+                self.temp[1].put(li, sid, put * self._te_at_sites()[sid])
 
     def _sweep_fast(self, got, withdraw, inject, point, inject_conc, inject_temp):
         """Same as `_sweep` with the fused kernels: per level one kernel for
@@ -364,6 +408,8 @@ class WaterQuality:
         r = self.r
         wd = None if withdraw is None else withdraw.contiguous()
         chan = (r.site_node, self.ring_all, self.wd_all)
+        tinj = (self._t_injected(inject_temp)
+                if self.temp is not None and inject is not None else None)
         for li, (lv, k) in enumerate(zip(r.levels, r.lk)):
             sid = lv['sites']
             if wd is not None:
@@ -388,9 +434,10 @@ class WaterQuality:
                     m = q if m is None else m + q
                 if m is not None:
                     self._put(i, li, sid, m)
-            if (self.temp is not None and inject_temp is not None
-                    and put is not None):
-                self._put(len(self.names), li, sid, put * inject_temp[sid].clamp(min=0))
+            if self.temp is not None and put is not None:
+                self._put(len(self.names), li, sid, put * tinj[sid])
+                self._put(len(self.names) + 1, li, sid,
+                          put * self._te_at_sites()[sid])
 
     def _put(self, i, li, sid, m):
         if self.uniform:

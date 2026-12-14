@@ -29,7 +29,8 @@ Inputs (all `state`: a value sampled at the step; mass is per routing step):
     point_<name> [site] mass per step at sites
     inject_conc_<name> [site] mass per m3 of the injected water,
     inject_temp [site] C of the injected water (with the routing module's
-    `injection`)
+    `injection`); default: the air temperature of the site's cell, floored at
+    0 C (as for runoff without t_runoff)
 Outputs (state): conc_<name> [node] mass m-3 and temperature [node] C at the
 gauges (0 where the flow is below `qmin`).
 
