@@ -320,13 +320,21 @@ class RoutingConnector(Connector):
 
     def _totals(self):
         """[outlet discharge volume, outlet stored volume, withdrawn,
-        injected] cumulative, m3, one device tensor."""
+        injected, withdrawn at the reservoirs' sites, injected at them]
+        cumulative, m3, one device tensor."""
         r = self.router
         o = self.outlet_idx
+        z = torch.zeros((), dtype=r.dtype, device=r.dev)
+        dams = getattr(getattr(self.res_conn, 'engine', None), 'site', None)
         return torch.stack([
             r.out.index_select(0, o).sum(),
             r.ring.index_select(1, o).sum() * r.dt,
-            r.withdrawn.sum(), r.injected.sum()])
+            r.withdrawn.sum(), r.injected.sum(),
+            # the part at the reservoirs' sites: water the reservoir module
+            # takes from the router and returns to it (an exchange between
+            # the two modules, not with the outside)
+            z if dams is None else r.withdrawn.index_select(0, dams).sum(),
+            z if dams is None else r.injected.index_select(0, dams).sum()])
 
     # -- life cycle ------------------------------------------------------------
     def compute(self, inputs, context, dt):
@@ -405,6 +413,7 @@ class RoutingConnector(Connector):
                  + self._tot[1].abs() + tot[1].abs()
                  + tot[2].abs() + tot[3].abs() + _SCALE_FLOOR_M3)
         bal = Balance(I_ext=I_ext, Q_out=Q_out, E_other=E_un, dS=d[1],
+                      X_out_Q=d[4], X_in_Q=d[5],
                       n_terms=self.n_cell + r.L + 4, scale=scale)
         ex = {'discharge': q}
         if 'withdrawn' in self.wanted:
