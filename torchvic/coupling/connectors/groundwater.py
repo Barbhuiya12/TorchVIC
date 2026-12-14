@@ -127,9 +127,15 @@ def _axes(lat, lon, resolution=None):
     return out[0], out[1], out[2], out[3]
 
 
-def _field(spec, name, lat, lon, default=None, base_dir='.'):
-    """Per-cell float64 array from a scalar, an array or a file spec."""
+def _field(spec, name, lat, lon, default=None, base_dir='.', finite=False):
+    """Per-cell float64 array from a scalar, an array or a file spec.
+
+    With ``finite`` every cell must get a finite value: a NetCDF fill value
+    (read as NaN) or a NaN in a given array is an input error naming the
+    field, the source and the first cell, not a number the aquifer solves
+    with (a NaN conductivity would otherwise isolate its cell)."""
     n = len(lat)
+    src = 'the given values'
     if spec is None:
         if default is None:
             return None
@@ -141,7 +147,8 @@ def _field(spec, name, lat, lon, default=None, base_dir='.'):
             path = os.path.join(base_dir, path)
         from ...io.ncshare import read
         ds = read(path)
-        da = ds[spec.get('var', name)]
+        var = spec.get('var', name)
+        da = ds[var]
         ydim = [d for d in da.dims if 'lat' in d.lower() or d == 'y'][0]
         xdim = [d for d in da.dims if 'lon' in d.lower() or d == 'x'][0]
         yc = ds[ydim] if ydim in ds.coords else None
@@ -151,14 +158,27 @@ def _field(spec, name, lat, lon, default=None, base_dir='.'):
         v = v * float(spec.get('scale', 1.0))
         ds.close()
         del yc
-        return v
-    a = np.asarray(spec, dtype=np.float64)
-    if a.ndim == 0:
-        return np.full(n, float(a))
-    if a.shape != (n,):
-        raise CouplingError('groundwater: %s has %s values for %d cells'
-                            % (name, a.shape, n))
-    return a.copy()
+        src = '%s in %s' % (var, path)
+    else:
+        a = np.asarray(spec, dtype=np.float64)
+        if a.ndim == 0:
+            v = np.full(n, float(a))
+        elif a.shape != (n,):
+            raise CouplingError('groundwater: %s has %s values for %d cells'
+                                % (name, a.shape, n))
+        else:
+            v = a.copy()
+    if finite:
+        bad = ~np.isfinite(v)
+        if bad.any():
+            i = int(np.flatnonzero(bad)[0])
+            raise CouplingError(
+                'groundwater: %s is not finite at %d of %d cells (%s); first '
+                'at cell %d (lat %g, lon %g). Fill the gaps in the aquifer '
+                'data or leave the cell out of the domain'
+                % (name, int(bad.sum()), n, src, i, float(lat[i]),
+                   float(lon[i])))
+    return v
 
 
 def ownership_problems(config):
@@ -307,7 +327,7 @@ class GroundwaterConnector(Connector):
                                                SYNTHETIC.items()))
         f = lambda name, default=None, spec=None: _field(
             raw.get(name) if spec is None else spec, name, lat, lon,
-            SYNTHETIC.get(name) if default is None else default, bd)
+            SYNTHETIC.get(name) if default is None else default, bd, True)
         k, sy, ss = f('k'), f('sy'), f('ss')
         thick, top = f('thickness'), f('top')
         dtw = f('depth_to_water')
@@ -315,7 +335,8 @@ class GroundwaterConnector(Connector):
             a = np.asarray(area, float) * (np.asarray(frac, float)
                                            if frac is not None else 1.0)
         elif self.area_override is not None:
-            a = _field(self.area_override, 'area', lat, lon, None, bd)
+            a = _field(self.area_override, 'area', lat, lon, None, bd,
+                       True)
         else:
             a = None
         full = lambda v, fill=0.0: self._grid_np(v, row, col, fill)
@@ -333,7 +354,7 @@ class GroundwaterConnector(Connector):
         self.area_d = self._area.to(self.device)
         h0 = top - dtw
         if 'head0' in q:
-            h0 = _field(q['head0'], 'head0', lat, lon, None, bd)
+            h0 = _field(q['head0'], 'head0', lat, lon, None, bd, True)
         # head closure 1e-8 m: the storage flow is Sy A dh / dt, so a head
         # error of dvclose is a relative budget error of dvclose / dh (1e-6 m
         # on a 3 cm step is 3e-3 %); rclose 1e-2 m3/d is above the round-off
