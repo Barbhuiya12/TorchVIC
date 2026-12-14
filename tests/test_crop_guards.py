@@ -320,3 +320,18 @@ def test_connector_rejects_the_day_the_carbon_balance_fails(device, speculate):
     assert ei.value.__cause__ is None
     c = m.runtime.connectors['crop']
     assert c.started and c.day == day
+
+
+def test_sowing_start_with_zero_emergence_sum_raises():
+    """TSUMEM = 0 (transplanted rice sets) gives DVR = 0.1 * 0 / 0 = NaN at emergence, so the crop
+    would never emerge and nothing would flag it. PCSE raises ZeroDivisionError; the port raises
+    a ValueError at start. The same set starting at emergence is unaffected."""
+    z, meta, p = _case()
+    p['TSUMEM'] = 0.0
+    with pytest.raises(ValueError, match='TSUMEM'):
+        _run(z, [p], 5)
+    p['CROP_START_TYPE'] = 'emergence'
+    cp = CropParams.from_sets([p], dtype=torch.float64)
+    w = Wofost72(cp, mode='pp', max_days=10, max_duration=[330])
+    w.start(_drv(z, 0, 1, torch.float64))
+    assert torch.isfinite(w.s['dvs']).all()
