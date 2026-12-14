@@ -124,6 +124,7 @@ def run_sharded(args, log=print):
     from .. import case as _case
     from ..io import history, state_file
     from ..io.global_param import GlobalParam
+    from ..io.domain import ImageDomain
     from ..io.params import check_run_cell
     path = args.input
     if path.lower().endswith(('.yaml', '.yml', '.json')):

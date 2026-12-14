@@ -98,6 +98,13 @@ def _sharded(tmp_path, monkeypatch, quiet):
     def stop(n, device):
         raise _Stop
     monkeypatch.setattr(prun, 'devices_for', stop)
+    # the run_cell check before the history decision reads the parameter
+    # file and the domain; this test has neither and is about the history
+    from torchvic import case as _case
+    from torchvic.io import domain, params
+    monkeypatch.setattr(params, 'check_run_cell', lambda *a, **k: None)
+    monkeypatch.setattr(domain, 'ImageDomain', lambda *a, **k: None)
+    monkeypatch.setattr(_case, '_fix_path', lambda p, log=None: p)
     args = argparse.Namespace(
         input=str(g), sample_data=str(tmp_path), gpus=2, device='cpu',
         no_history=False, output_global=None, agg_convention=None, out=None,
