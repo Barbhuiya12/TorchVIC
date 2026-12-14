@@ -296,6 +296,58 @@ def test_vic_only_yaml_writes_what_torchvic_run_writes(tmp_path):
                 assert x[v].equals(y[v]), (f, v)
 
 
+def _banded_global(tmp_path):
+    """The Stehekin global file with SNOW_BAND TRUE: five elevation bands
+    per cell, so the case runs 64 columns on the domain's 16 cells."""
+    import re
+    txt = open(STEHE).read()
+    txt, n = re.subn(r'(?m)^SNOW_BAND\s+\S+', 'SNOW_BAND TRUE', txt)
+    assert n == 1
+    g = tmp_path / 'global_bands.txt'
+    g.write_text(txt)
+    return str(g)
+
+
+@pytest.mark.reference
+@pytest.mark.parametrize('mode', [dict(window_days=0),
+                                  dict(window_days=3)])
+def test_banded_case_history_is_the_plain_runs(mode, tmp_path):
+    """A SNOW_BAND TRUE case through the coupled runtime keeps its series
+    per band column; finalize contracts them onto the cells (area-weighted
+    over each cell's bands, as `torchvic run` does) before it writes VIC's
+    history, so the history is the plain run's, and the ledger and the run
+    report are written."""
+    import numpy as np
+    _need_stehe()
+    g = _banded_global(tmp_path)
+    a, b = tmp_path / 'plain', tmp_path / 'coupled'
+    with torch.inference_mode():
+        c = _case.load(g, device='cpu', core='5.1.0', log=lambda *a: None)
+        assert c.snowbands is not None
+        out = c.run()
+        c.write_history(out, result_dir=str(a), log=lambda *a: None)
+        m = TorchVIC.from_dict(dict(
+            run=dict(device='cpu', log=False),
+            modules=dict(vic=dict(global_param=g, core='5.1.0', **mode)),
+            output=dict(dir=str(b))))
+        m.initialize()
+        m.run()
+        raw = m.outputs('vic')['runoff']
+        paths = m.finalize()
+    # the kept series are the columns', more than the cells
+    assert raw.shape == (c.n_steps, len(c.snowbands['cell']))
+    assert raw.shape[1] > c.n_cells
+    assert all(r['ok'] for r in m.ledger.balances)
+    assert os.path.exists(b / 'ledger.csv')
+    assert os.path.exists(b / 'run_report.json')
+    assert str(b / 'ledger.csv') in paths
+    ha, hb = _history_arrays(a), _history_arrays(b)
+    assert ha and sorted(ha) == sorted(hb)
+    for k in ha:
+        assert ha[k].shape == hb[k].shape, k
+        assert np.array_equal(ha[k], hb[k], equal_nan=True), k
+
+
 # ---------------------------------------------------------------------------
 # Vegetation history (FORCING2) through windows, and the lai input
 # ---------------------------------------------------------------------------

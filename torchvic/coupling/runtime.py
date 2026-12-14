@@ -1187,6 +1187,12 @@ class TorchVIC(object):
                                                     log=self.runtime.log)
                     out = self.outputs(name)
                     out.pop('state', None)
+                    if case.snowbands is not None:
+                        # the series kept per interval are the snow-band
+                        # columns' (CaseDriver.run does not contract);
+                        # VIC's history is on cells, area-weighted over
+                        # each cell's bands
+                        out = case.contract_bands(out)
                     paths += case.write_history(out, result_dir=rd,
                                                 streams=streams,
                                                 log=self.runtime.log)
