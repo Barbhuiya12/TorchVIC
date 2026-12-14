@@ -23,11 +23,15 @@ import numpy as np
 
 class Feed(object):
     """Shared state of one feed; created by the parent, passed to the
-    reader and shard processes at spawn."""
+    reader and shard processes at spawn. `sample_data` is what
+    ${VIC_SAMPLE_DATA} in the global file resolves to, as the caller that
+    opened the stream was given it; the readers parse the global file
+    themselves and need the same answer."""
 
     def __init__(self, ctx, global_file, spans, fields, rows, cols,
-                 directory, slots=3):
+                 directory, slots=3, sample_data=None):
         self.global_file = global_file
+        self.sample_data = sample_data
         self.spans = [tuple(map(int, s)) for s in spans]
         self.fields = list(fields)
         self.rows, self.cols = rows, cols              # per shard
@@ -79,11 +83,13 @@ def _wait(sem, feed, who):
 def reader(feed, k):
     """Process target: field `k` of every window into the slots."""
     try:
-        from ..io.domain import ImageDomain
+        from .. import case as _case
         from ..io.forcing import ImageForcing
         from ..io.global_param import GlobalParam
-        gp = GlobalParam(feed.global_file)
-        dom = ImageDomain(gp.domain_file, names=gp.domain_vars)
+        gp = GlobalParam(feed.global_file, sample_data=feed.sample_data)
+        # the domain as every other loader forms it (the sample files' path
+        # typos repaired, the active set taken from run_cell)
+        dom = _case.image_domain(gp)
         fc = ImageForcing(gp.forcing_prefix, dom, force_type=gp.force_type)
         fc.plan()
         canon = feed.fields[k]

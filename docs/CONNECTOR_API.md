@@ -145,15 +145,18 @@ check. See [Water accounting](WATER_ACCOUNTING.md).
   path of `benchmarks/run_isc_torchvic.py`: the forcing is read
   one exchange window at a time ahead of the compute (reader processes into
   shared memory, `forcing_feed: true`, default on a GPU; or a prefetch
-  thread), at most `prefetch` windows on the device; a daily forcing is
-  expanded by MTCLIM in cell blocks into host memory; VIC's CUDA graphs and
-  fused regions run as in `torchvic run`; the history streams are
-  aggregated per window and written at `finalize` (the per-step series is
-  not kept). Cases it does not build (snow-band expansion, LAKES, CARBON,
-  FROM_VEGHIST, COMPUTE_TREELINE, INIT_STATE, classic files, a daily model
-  step) use `case.load`; multi-band cells stream only with `snow_bands:
-  mean` (one column per cell at the band-mean elevation, as the benchmark
-  runs them).
+  thread; the reader processes form the domain and resolve the paths as
+  `case.load` does, including the module's `sample_data` root and the
+  sample files' name repairs; the domain reads only `run_cell` from the
+  parameter file, so no reader inflates it), at most `prefetch` windows on
+  the device; a daily forcing is expanded by MTCLIM in cell blocks into host
+  memory; VIC's CUDA graphs and fused regions run as in `torchvic run`; the
+  history streams are aggregated per window and written at `finalize` (the
+  per-step series is not kept). Cases it does not build (snow-band
+  expansion, LAKES, CARBON, FROM_VEGHIST, COMPUTE_TREELINE, INIT_STATE,
+  classic files, a daily model step) use `case.load`; multi-band cells
+  stream only with `snow_bands: mean` (one column per cell at the band-mean
+  elevation, as the benchmark runs them).
 * **drivers**: `CaseDriver(case)` (a `torchvic.case.Case`), `KwargsDriver(
   static, window, dates, steps_per_day, area, frac)` (simulate's static
   arguments and a window callback -- `benchmarks/run_isc_torchvic.py

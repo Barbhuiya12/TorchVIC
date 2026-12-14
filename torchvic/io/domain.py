@@ -13,7 +13,9 @@ import os
 # because MODIS supplies cover and not rooting depth. Here they are per cell,
 # from the same file VIC itself reads.
 # ---------------------------------------------------------------------------
-def _open(path):
+def _open(path, only=None):
+    # `only` names the variables to read from a file given as a path; an
+    # already-open dataset is returned as it is.
     try:
         import xarray as xr
     except ImportError:                                  # pragma: no cover
@@ -55,8 +57,8 @@ def _open(path):
                     % (os.path.basename(d), ' or '.join(sibs))) if sibs else \
                    '; and neither does its directory %s' % d
         raise IOError('%s does not exist%s' % (path, hint))
-    from .ncshare import read
-    return read(path)
+    from .ncshare import read, read_vars
+    return read(path) if only is None else read_vars(path, only)
 
 
 def _run_cell_of(ds):
@@ -139,7 +141,11 @@ class ImageDomain(object):
         self.run_cell = None
         self.selected_on = 'mask'
         if params is not None:
-            pds = params if hasattr(params, 'data_vars') else _open(params)
+            # Only `run_cell` is wanted from the parameter file, and a path
+            # is read for that one variable: the file inflates to gigabytes
+            # on a large domain and ImageParams reads what it needs itself.
+            pds = (params if hasattr(params, 'data_vars')
+                   else _open(params, only=('run_cell',)))
             run = _run_cell_of(pds)
             if run is None:
                 raise ValueError(

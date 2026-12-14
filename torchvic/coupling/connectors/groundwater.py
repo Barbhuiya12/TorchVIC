@@ -119,13 +119,11 @@ def domain_from_global(global_param, log=None):
     """The active cells a VIC global parameter file runs (lat, lon, area,
     frac), the way case.load forms them (same cell order as VIC)."""
     from ... import case as _case
-    from ...io.domain import ImageDomain
     from ...io.global_param import GlobalParam
     from ...io.params import ImageParams
     say = log or (lambda *a: None)
     gp = GlobalParam(global_param, sample_data=_case.sample_data_dir())
-    dom = ImageDomain(_case._fix_path(gp.domain_file, say),
-                      names=gp.domain_vars)
+    dom = _case.image_domain(gp, say)
     ImageParams(_case._fix_path(gp.params_file, say), dom)
     return dom
 
