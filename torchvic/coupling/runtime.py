@@ -94,6 +94,27 @@ def _resolve_device(dev):
     return resolve_device(dev or 'auto')
 
 
+#: relative difference of two declarations of one grid's areas above which
+#: they are different areas (float32 rounding of an area is 6e-8)
+AREA_RTOL = 1e-6
+
+
+def _same_areas(grid, first, a, second, b):
+    """A grid declared by two connectors must carry the same areas: every
+    conversion between depth and volume (and the water a module books)
+    uses the one the runtime keeps."""
+    if a.area is None or b.area is None:
+        return
+    x = torch.as_tensor(a.area, dtype=torch.float64, device='cpu')
+    y = torch.as_tensor(b.area, dtype=torch.float64, device='cpu')
+    rel = ((x - y).abs() / x.abs().clamp(min=1e-300)).max()
+    if not bool(rel <= AREA_RTOL):
+        raise CouplingError(
+            'grid %r has different areas in %s and %s (largest relative '
+            'difference %.3g): the same depth would be a different volume '
+            'in each module' % (grid, first, second, float(rel)))
+
+
 class Runtime(object):
     """`config`: a normalised configuration (schema.load / from_dict).
     `connectors`: {module name: Connector} to use instead of building them
@@ -254,14 +275,20 @@ class Runtime(object):
             self.outputs_mgr.keep(name, getattr(c, 'keep_outputs', 'memory'))
             if hasattr(c, 'alone'):
                 c.alone = len(self.connectors) == 1
-        grids = {}
+        grids, declared = {}, {}
         for name, c in self.connectors.items():
             for g in c.grids():
-                if g.name in grids and grids[g.name].n != g.n:
-                    raise CouplingError('grid %r is declared with %d and %d '
-                                        'elements' % (g.name, grids[g.name].n,
-                                                      g.n))
+                if g.name in grids:
+                    old = grids[g.name]
+                    if old.n != g.n:
+                        raise CouplingError(
+                            'grid %r is declared with %d and %d elements'
+                            % (g.name, old.n, g.n))
+                    _same_areas(g.name, declared[g.name], old, name, g)
+                    if g.area is None:
+                        continue        # keep the declaration that has areas
                 grids[g.name] = g
+                declared[g.name] = name
         maps = {mn: Mapping.from_config(mn, m, grids)
                 for mn, m in self.cfg['mappings'].items()}
         self.mapper = SpatialMapper(grids, maps)
