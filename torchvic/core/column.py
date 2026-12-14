@@ -988,6 +988,13 @@ def step(state, ppt, evap, p, diagnostics=False, ice=None, curves=None,
 
     The diagnostics dict carries one key per VIC history variable:
 
+        'evap_reduced'            the evaporation runoff.c:349-352 takes
+                                  back out of the bottom layer's reported
+                                  evaporation when the step's baseflow sum
+                                  is negative, mm, >= 0; OUT_EVAP is short
+                                  of the demand by it. A flux, not only a
+                                  diagnostic: its gradient is kept, and is 0
+                                  where the baseflow sum is exactly 0
         'asat'      OUT_ASAT      saturated area fraction, recomputed from
                                   the *final* moisture (runoff.c:380-385)
         'inflow'    OUT_INFLOW    water arriving at the surface
@@ -1190,9 +1197,24 @@ def step(state, ppt, evap, p, diagnostics=False, ice=None, curves=None,
 
         baseflow = baseflow + dt_baseflow
 
-    # C: if (baseflow < 0) { layer.evap += baseflow; baseflow = 0; }
-    # The evap adjustment is a diagnostic on the layer, not a state change,
-    # so only the clamp affects the trajectory.
+    # runoff.c:349-352:
+    #     if (baseflow[fidx] < 0) { layer[lindex].evap += baseflow[fidx];
+    #                               baseflow[fidx] = 0; }
+    # lindex is the bottom layer here (set at :276 for the ARNO block and not
+    # changed since). The sub-steps' baseflows are summed first, so a negative
+    # sub-step is netted against the positive ones of the same step, and only
+    # a negative sum is taken out of the layer's reported evaporation. The
+    # moisture is not touched -- the shortfall was already taken back from the
+    # baseflow above, which is what made it negative -- so only the clamp
+    # reaches the trajectory; the reduction reaches OUT_EVAP (put_data.c:598)
+    # and with it the water balance, and is returned as 'evap_reduced'.
+    #
+    # relu, not clamp(min=0): clamp passes the gradient 1 at the boundary, so
+    # a column dried to its floor with no inflow -- the baseflow sum is
+    # exactly 0 -- would send d(evap_reduced)/d(baseflow) = -1 into the
+    # reported evaporation, whose own gradient there is 1 with respect to the
+    # demand and 0 with respect to the state. relu has the derivative 0 at 0.
+    evap_reduced = torch.relu(-baseflow)
     baseflow = torch.clamp(baseflow, min=0.0)
 
     # Back to total moisture: the ice never moved.
@@ -1219,6 +1241,13 @@ def step(state, ppt, evap, p, diagnostics=False, ice=None, curves=None,
         # the water OUT_WATER_ERROR will be short by.
         'evap_withheld': (evap - torch.stack(ev, dim=-1)
                           * float(nsub)).sum(-1),
+        # The opposite inconsistency, which VIC does repair: the bottom layer
+        # was asked for more than it holds, the shortfall came out of the
+        # baseflow (runoff.c:308-314), the sum went negative and
+        # runoff.c:349-352 takes it back out of the layer's evaporation.
+        # Positive mm to subtract from the reported evaporation of the
+        # column's tile; zero on every step with baseflow >= 0.
+        'evap_reduced': evap_reduced,
         'asat': asat,
         'inflow': ppt,
         'soil_wet': soil_wetness(new_state, p),
@@ -1342,6 +1371,8 @@ def step_gwm(state, ppt, evap, p, diagnostics=False, ice=None, curves=None,
     diag = {
         'evap_withheld': (evap - torch.stack(ev, dim=-1)
                           * float(nsub)).sum(-1),
+        # runoff_GWM has no ARNO baseflow and no negative-baseflow rule
+        'evap_reduced': torch.zeros_like(ppt),
         'asat': asat, 'inflow': ppt,
         'soil_wet': soil_wetness(new_state, p),
         'rootmoist': (None if p.root is None

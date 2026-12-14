@@ -6950,6 +6950,7 @@ def simulate(batch, atm, p, soil_params,
                 bf_f = torch.zeros_like(_p0)
                 _asat = torch.zeros_like(_p0)
                 _with = torch.zeros_like(_p0)
+                _red = torch.zeros_like(_p0)
                 _gwr = torch.zeros_like(_p0)
                 _rch = torch.zeros_like(_p0)
                 for _fi, _w in enumerate(_fr):
@@ -6964,12 +6965,18 @@ def simulate(batch, atm, p, soil_params,
                     bf_f = bf_f + _bf * _w
                     _asat = _asat + _dg['asat'] * _w
                     _with = _with + _dg['evap_withheld'] * _w
+                    # runoff.c:349-350 adds each frost area's own negative
+                    # baseflow to the layer's evaporation as it is, not
+                    # weighted by the area's fraction as the baseflow, runoff
+                    # and moisture are (:364-368)
+                    _red = _red + _dg['evap_reduced']
                     if _vw_gwm is not None:
                         _gwr = _gwr + _dg['gwrecharge'] * _w
                         _rch = _rch + _dg['recharge'] * _w
                 diag = dict(
                     gwrecharge=_gwr, recharge=_rch,
                     asat=_asat, inflow=_p0, evap_withheld=_with,
+                    evap_reduced=_red,
                     soil_wet=column.soil_wetness(m_f, soil_params_t),
                     rootmoist=(None if soil_params_t.root is None else
                                column.root_zone_moisture(m_f,
@@ -7033,6 +7040,7 @@ def simulate(batch, atm, p, soil_params,
                              else _tsum(_ice_eff() * mosaic.cv.unsqueeze(-1))))
                 _oq2.append(('asat', wsum(diag['asat'])))
                 _oq2.append(('withheld', wsum(diag['evap_withheld'])))
+                _oq2.append(('et_reduced', wsum(diag['evap_reduced'])))
                 _oq2.append(('inflow', wsum(diag['inflow'])))
                 _oq2.append(('soil_wet', None if diag['soil_wet'] is None
                              else wsum(diag['soil_wet'])))
@@ -7064,6 +7072,13 @@ def simulate(batch, atm, p, soil_params,
             if _blk_res['node_props'] is not _UNSET:
                 node_props = _blk_res['node_props']
             for _n, _v in _oq2:
+                if _n == 'et_reduced':
+                    # runoff.c:349-352 takes a negative baseflow sum out of
+                    # the bottom layer's evaporation, and put_data.c:598
+                    # reports that layer evaporation in OUT_EVAP. This step's
+                    # et row was appended above, before the column ran.
+                    _named['et'][-1] = _named['et'][-1] - _v
+                    continue
                 _named[_n].append(_v)
             # out-vars: the frozen-soil diagnostics put_data.c reports. The
             # frost cover of the top layer (collect_eb_terms :800-806: the
@@ -7163,6 +7178,10 @@ def simulate(batch, atm, p, soil_params,
         soil_liqs.append(moist)
         asats.append(diag['asat'])
         withhelds.append(diag['evap_withheld'])
+        # runoff.c:349-352: a negative baseflow sum is taken out of the
+        # bottom layer's evaporation, which is what OUT_EVAP reports
+        # (put_data.c:598); this step's row was appended above the column.
+        ets[-1] = ets[-1] - diag['evap_reduced']
         inflows.append(diag['inflow'])
         soil_wets.append(diag['soil_wet'])
         zwts.append(diag['zwt'])
