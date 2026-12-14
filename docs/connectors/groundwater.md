@@ -253,11 +253,13 @@ vic.runoff            -> routing.inflow           (not vic.total_runoff)
 groundwater.discharge -> routing.inflow
 ```
 
-The runtime refuses a flux that feeds two connections ([Coupling graph](../COUPLING_GRAPH.md)), but it
-cannot see that `total_runoff` contains `baseflow`. `ownership_problems(config)` reports a configuration in
-which the baseflow feeds the aquifer and `total_runoff` also feeds a consumer, or in which `recharge` is fed
-by a flux other than `baseflow`; the rule and `configs/vic_groundwater.yaml` are tested in
-`tests/test_coupling_groundwater.py`.
+The runtime refuses a flux that feeds two connections ([Coupling graph](../COUPLING_GRAPH.md)). `total_runoff` and
+`total_runoff_daily` are different outputs from `baseflow` that contain it, so it also refuses, when it is built
+(`CouplingError`), a configuration in which `X.baseflow` feeds the aquifer's `recharge` and `X.total_runoff` or
+`X.total_runoff_daily` feeds a consumer. `ownership_problems(config)` reports the same configuration, and in
+addition a `recharge` that is fed by a flux other than `baseflow` (a warning only: it names the candidate); the
+rules and `configs/vic_groundwater.yaml` are tested in `tests/test_coupling_groundwater.py` and
+`tests/test_coupling_gw_double_count.py`.
 
 In the ledger, VIC's module balance is unchanged (runoff and baseflow are both `Q_out`). The baseflow is a
 transfer between modules (sent by VIC, delivered to the aquifer's `I_ext`), so it drops out of the boundary outflow

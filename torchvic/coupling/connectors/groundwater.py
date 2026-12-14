@@ -181,31 +181,54 @@ def _field(spec, name, lat, lon, default=None, base_dir='.', finite=False):
     return v
 
 
-def ownership_problems(config):
-    """Problems with how a configuration (the dict TorchVIC.from_dict takes)
-    shares VIC's baseflow between the aquifer and the river routing: the
-    baseflow must be counted once."""
+def _recharge_sources(config):
     conns = config.get('connections') or []
     gw = [n for n, m in (config.get('modules') or {}).items()
           if (m or {}).get('connector', n) == 'groundwater'
           and (m or {}).get('enabled', True)]
-    out = []
     for g in gw:
         fed = [c for c in conns if c['to'] == g + '.recharge']
-        if not fed:
+        if fed:
+            yield g, fed[0]['from'], conns
+
+
+#: the outputs of VIC that contain the baseflow (runoff + baseflow): one
+#: for a router's window total, one with the daily series
+BASEFLOW_IN = ('total_runoff', 'total_runoff_daily')
+
+
+def double_count_problems(config):
+    """The baseflow counted twice: a module's `baseflow` feeds an aquifer and
+    an output of the same module that contains it (`BASEFLOW_IN`) feeds
+    something else, so the water would be recharge (and later aquifer
+    discharge) and routed runoff at once. The runtime refuses such a
+    configuration."""
+    out = []
+    for g, src, conns in _recharge_sources(config):
+        vic, var = src.split('.')
+        if var != 'baseflow':
             continue
-        src = fed[0]['from']
+        for name in BASEFLOW_IN:
+            also = [c for c in conns if c['from'] == '%s.%s' % (vic, name)]
+            if also:
+                out.append('%s.baseflow feeds the aquifer %s and %s.%s '
+                           '(runoff + baseflow) feeds %s: the baseflow would '
+                           'be counted twice; route %s.runoff instead'
+                           % (vic, g, vic, name, also[0]['to'], vic))
+    return out
+
+
+def ownership_problems(config):
+    """Problems with how a configuration (the dict TorchVIC.from_dict takes)
+    shares VIC's baseflow between the aquifer and the river routing: the
+    baseflow must be counted once."""
+    out = []
+    for g, src, conns in _recharge_sources(config):
         vic, var = src.split('.')
         if var != 'baseflow':
             out.append('%s.recharge is fed by %s; VIC\'s recharge candidate '
                        'is %s.baseflow' % (g, src, vic))
-        also = [c for c in conns if c['from'] == vic + '.total_runoff']
-        if var == 'baseflow' and also:
-            out.append('%s.baseflow feeds the aquifer and %s.total_runoff '
-                       '(runoff + baseflow) feeds %s: the baseflow would be '
-                       'counted twice; route %s.runoff instead'
-                       % (vic, vic, also[0]['to'], vic))
-    return out
+    return out + double_count_problems(config)
 
 
 # ---------------------------------------------------------------------------
