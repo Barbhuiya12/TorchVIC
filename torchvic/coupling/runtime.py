@@ -188,6 +188,13 @@ class Runtime(object):
                 raise CouplingError(
                     '%s -> %s: grid mismatch (%r -> %r) and no mapping'
                     % (c['from'], c['to'], spec_o.grid, spec_i.grid))
+        if any(m.get('connector', n) == 'groundwater'
+               for n, m in self.cfg['modules'].items()
+               if m.get('enabled', True)):
+            from .connectors.groundwater import double_count_problems
+            bad = double_count_problems(self.cfg)
+            if bad:
+                raise CouplingError('; '.join(bad))
         for name, c in self.connectors.items():
             self.state.register(name, c.owned_state)
         self.wanted = {}
