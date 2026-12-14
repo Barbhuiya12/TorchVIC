@@ -23,7 +23,6 @@ modules:
   crop:
     connector: crop
     global_param: ${TORCHVIC_SAMPLE_DATA}/image/WalnutGulch/parameters/global_param.WalnutGulch.L2015.txt
-    core: 5.1.0
     params_file: crop_params_sbarley.json   # one WOFOST 7.2 parameter set (PCSE demo spring
                                # barley; json, relative to this file)
     start_day: 0               # run day on which the crop starts (emergence)

@@ -185,9 +185,21 @@ class Connector(object):
     #: the exchange interval (s); 0: the connector sets it in initialize
     interval_s = 0.0
 
+    #: a connector that passes its leftover options on (VIC's case loader)
+    #: sets this False and checks them itself
+    strict_options = True
+
     def __init__(self, **config):
         self.config = dict(config)
         self.enabled = bool(self.config.pop('enabled', True))
+        # a subclass takes its own options by name and hands the rest here:
+        # what is left is not an option of this connector (a misspelt name
+        # would otherwise run with the default)
+        if self.strict_options and self.config:
+            from .spec import CouplingError
+            raise CouplingError('%s: unknown option(s) %s'
+                                % (type(self).__name__,
+                                   ', '.join(sorted(self.config))))
 
     # -- declarations -------------------------------------------------------
     def info(self):
