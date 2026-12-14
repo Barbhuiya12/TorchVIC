@@ -1052,7 +1052,8 @@ class FloodConnector(Connector):
                     I_rain=I_rain, I_inflow=I_pt, stored0=S0, stored1=S1,
                     outflow_mode='ledger', mass_qin=None, mass_qout=None,
                     mass_vol=None, steps=L['steps'], dt_min=L['dt_min'],
-                    rel_residual=L['rel_residual'])
+                    rel_residual=L['rel_residual'],
+                    added_rain=L['rain'], added_inflow=L['inflow'])
         return Proposal(connector=self.name, t0=context.t, t1=context.t + dt,
                         state=dict(engine=after, t=context.t + dt),
                         exports=exports, balance=bal, series=series,
@@ -1172,7 +1173,8 @@ class FloodConnector(Connector):
                     outflow_mode='edges', mass_qin=None, mass_qout=None,
                     mass_vol=None, steps=L['steps'], dt_min=L['dt_min'],
                     rel_residual=L['rel_residual'], returned=returned,
-                    lost=lost, infiltration=Vi, evaporation=Ve, unmet=I_un)
+                    lost=lost, infiltration=Vi, evaporation=Ve, unmet=I_un,
+                    added_rain=L['rain'], added_inflow=L['inflow'])
         return Proposal(connector=self.name, t0=context.t, t1=context.t + dt,
                         state=dict(engine=after, t=context.t + dt),
                         exports=exports, balance=bal, series=series,
@@ -1186,6 +1188,33 @@ class FloodConnector(Connector):
             p.append('%s: LISFLOOD-FP created water (derived outflow %.6g m3)'
                      % (self.name, proposal.balance.Q_out))
         dt = proposal.t1 - proposal.t0
+        if i.get('added_rain') is not None:
+            # the engine's balance books what it added (one-way and two-way
+            # alike); it must be what the runtime handed over, to the
+            # rounding of the engine's working precision (the engine books
+            # the rates as stored, so in float32 the sum differs from the
+            # handed volume by up to eps/2 of it). In two-way mode the
+            # handed rain includes the infiltration VIC could not hold.
+            # Water the engine does not take would otherwise be lost with a
+            # balance that still closes: an inflow handed to a connector
+            # with no inflow points, rain on a cell the DEM marks as nodata
+            eps = torch.finfo(self.engine.dtype).eps
+            tol = max(1e-9, 4 * eps) * scale
+            for what, handed, added in (
+                    ('rain', i['I_rain'], i['added_rain']),
+                    ('inflow', i['I_inflow'], i['added_inflow'])):
+                if abs(handed - added) > tol:
+                    why = ''
+                    if what == 'inflow' and not self.points:
+                        why = ' (no inflow_points are configured)'
+                    elif what == 'rain' and handed > added:
+                        n_off = int((~self.engine.active).sum())
+                        if n_off:
+                            why = (' (nodata cells of the DEM take no '
+                                   'rain: %d)' % n_off)
+                    p.append('%s: %s handed over %.9g m3 but the engine '
+                             'added %.9g m3%s'
+                             % (self.name, what, handed, added, why))
         if i['mass_qin'] is not None and i['I_inflow'] > 0:
             # the .mass record prints Qin with 3 decimals (m3/s)
             err = abs(i['mass_qin'] - i['I_inflow']) / dt
