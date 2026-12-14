@@ -147,7 +147,10 @@ per check.
 * `transfers.csv`: every transfer between modules, one row per leg
   (`sent` or `delivered`) with its amount in m3;
 * `run_report.json`: backends that ran, timing of compute / validate /
-  ledger / commit, totals per module, warnings.
+  ledger / commit, totals per module, warnings. Which timer holds the host copy
+  of the checks depends on `ledger.speculate` and `ledger.check_every`, and on
+  a GPU the four do not always add up to the run time: see the Notes of
+  [Performance](performance.md).
 
 Every run writes `ledger.csv`, `coupled.csv` and `transfers.csv`. A run
 with no coupled row or no transfer between modules (a single module, for

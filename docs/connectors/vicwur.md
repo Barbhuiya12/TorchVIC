@@ -207,7 +207,9 @@ app.initialize().run()
 
 Two options trade device memory for host memory. `run.keep_outputs_on`
 (`device`, `host` or `none`) sets where the kept output series live: with `host`
-they are copied off the GPU at each commit, with `none` they are not kept.
+they are copied off the GPU at each commit (that copy waits for the device, so
+the wait is in `commit_s` of `run_report.json`; see the Notes of
+[Performance](../performance.md)), with `none` they are not kept.
 `vic: forcing_on: host` keeps the VIC forcing in pinned host memory and copies
 each window to the device when it runs, so the device holds one window of
 forcing whatever the length of the run. See

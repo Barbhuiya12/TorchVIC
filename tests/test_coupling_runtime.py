@@ -404,3 +404,133 @@ def test_speculative_windows_are_the_checked_run():
     # speed-only settings do not change the configuration's digest
     assert _two(days=9, ledger=dict(speculate=4)).runtime.checkpoints.digest \
         == _two(days=9).runtime.checkpoints.digest
+
+
+# ---------------------------------------------------------------------------
+# the report's timers: which one holds the host copy of each ledger mode
+# (docs/performance.md, Notes)
+# ---------------------------------------------------------------------------
+WAIT = 1000.0
+
+
+class _Clock(object):
+    """The runtime's `time`: every reading moves the clock by 1, and every
+    host copy (Fetch.run) by WAIT, standing for the wait for the device's
+    queued kernels. A timer that holds a copy then reads at least WAIT."""
+
+    def __init__(self):
+        self.now, self.copies = 0.0, 0
+
+    def time(self):
+        self.now += 1.0
+        return self.now
+
+
+def _timers(monkeypatch, days=6, conn=None, device='cpu', run=None,
+            **ledger):
+    from torchvic.coupling import hostfetch
+    from torchvic.coupling import managers
+    from torchvic.coupling import runtime as rtmod
+    clk = _Clock()
+    clk.kept = 0                  # copies of a kept series (_to_host calls)
+    fetch = hostfetch.Fetch.run
+    to_host = managers._to_host
+
+    def waiting(self):
+        clk.now += WAIT
+        clk.copies += 1
+        return fetch(self)
+
+    def kept_waiting(x):
+        # stands for x.cpu() of a device tensor, which waits for the queue
+        clk.now += WAIT
+        clk.kept += 1
+        return to_host(x)
+
+    monkeypatch.setattr(rtmod, 'time', clk)
+    monkeypatch.setattr(hostfetch.Fetch, 'run', waiting)
+    monkeypatch.setattr(managers, '_to_host', kept_waiting)
+    m = _two(days=days, conn=conn, ledger=ledger, device=device,
+             **(run or {})).initialize()
+    m.run()
+    tm = m.report()['timing']
+    return tm, clk, int(tm['steps'])
+
+
+def _waits(tm, k):
+    return int(tm[k] // WAIT)
+
+
+def test_report_timers_hold_the_host_copy_of_their_mode(monkeypatch):
+    # speculate 0, check_every 1: the step's one copy is in ledger_s
+    tm, clk, steps = _timers(monkeypatch, speculate=0)
+    assert steps == 6
+    assert _waits(tm, 'ledger_s') == clk.copies == steps
+    assert all(_waits(tm, k) == 0 for k in ('compute_s', 'validate_s',
+                                            'commit_s'))
+    # check_every > 1: the copy of the N steps is in commit_s
+    tm, clk, steps = _timers(monkeypatch, speculate=0, check_every=3)
+    assert clk.copies == 2
+    assert _waits(tm, 'commit_s') == clk.copies
+    assert all(_waits(tm, k) == 0 for k in ('compute_s', 'validate_s',
+                                            'ledger_s'))
+    # a speculative window: its copy is outside the step, in none of the four
+    tm, clk, steps = _timers(monkeypatch, days=9, speculate=4)
+    assert 1 <= clk.copies < steps
+    assert sum(tm[k] for k in ('compute_s', 'validate_s', 'ledger_s',
+                               'commit_s')) < WAIT
+    assert clk.now > clk.copies * WAIT
+    # a lag-0 cycle: one read per round after the first (a cycle that
+    # converges in R rounds reads R - 1 times), in compute_s
+    from torchvic.coupling import runtime as rtmod
+    it = {'max_iter': 200, 'tol': 0.0}
+    cyc = [{'from': 'up.outflow', 'to': 'down.inflow', 'iterate': it},
+           {'from': 'down.outflow', 'to': 'up.inflow', 'iterate': it}]
+    computed = []
+    compute = rtmod.Runtime._compute
+
+    def counting(self, m, *a, **k):
+        computed.append(m)
+        return compute(self, m, *a, **k)
+
+    monkeypatch.setattr(rtmod.Runtime, '_compute', counting)
+    tm, clk, steps = _timers(monkeypatch, conn=cyc, speculate=0)
+    rounds = computed.count('up')
+    assert rounds > steps                      # every step needs 2 rounds
+    assert _waits(tm, 'compute_s') == rounds - steps
+    assert _waits(tm, 'ledger_s') == steps
+    assert _waits(tm, 'validate_s') == _waits(tm, 'commit_s') == 0
+
+
+@pytest.mark.parametrize('ledger', [dict(speculate=0), dict(speculate=4),
+                                    dict(speculate=0, check_every=3)])
+def test_kept_series_on_the_host_are_copied_in_commit_s(monkeypatch, ledger):
+    # run.keep_outputs_on: host copies each kept series in the step's commit
+    # (OutputManager.commit, between the points of commit_s), in every
+    # ledger mode, a speculative window included: that wait is in commit_s
+    days = 8
+    tm, clk, steps = _timers(monkeypatch, days=days,
+                             run=dict(keep_outputs_on='host'), **ledger)
+    assert steps == days and clk.kept >= steps
+    assert _waits(tm, 'commit_s') >= clk.kept
+    assert _waits(tm, 'compute_s') == _waits(tm, 'validate_s') == 0
+    # the default keeps the series on the device: no such copy
+    tm, clk, steps = _timers(monkeypatch, days=days, **ledger)
+    assert clk.kept == 0
+    assert _waits(tm, 'commit_s') <= clk.copies
+
+
+@pytest.mark.gpu
+@pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
+def test_default_gpu_run_keeps_the_window_copy_out_of_the_timers(monkeypatch):
+    """The default (speculate: auto, 31 days of base ticks on a GPU) is a
+    window: its host copy is in none of the four timers. The clock is
+    virtual and only the host copies add to it, so this places the copy;
+    it does not time the device (in a window with many kernels `compute_s`
+    can hold launch waits too, which a virtual clock cannot show)."""
+    tm, clk, steps = _timers(monkeypatch, days=40, device='cuda')
+    assert steps == 40
+    assert clk.copies == 2                      # the windows of 31 and 9 days
+    assert sum(tm[k] for k in ('compute_s', 'validate_s', 'ledger_s',
+                               'commit_s')) < WAIT
+    assert clk.now > clk.copies * WAIT
