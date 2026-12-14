@@ -208,8 +208,10 @@ functions are fused by `torch.compile` and a chunk is one CUDA graph; the budget
 
 The defaults on CUDA are 3 PCG iterations per outer iteration, 4 outer iterations per host read, and 50 PCG
 iterations per outer iteration for steady steps. A step that does not converge is retried with 8x longer
-inner solves, which are kept for later steps; this covers stiff confined systems. List boundaries scatter
-without atomics, so runs are deterministic, and graph and eager results are bitwise equal.
+inner solves, which are kept for later steps, only when an inner PCG solve stayed open after its `k_in`
+iterations (the inner closure was not met); this covers stiff confined systems. A step whose outer iterations
+fail while every inner solve closed is not retried: it fails after one solve and `k_in` is unchanged. List
+boundaries scatter without atomics, so runs are deterministic, and graph and eager results are bitwise equal.
 
 ### Engine API
 
@@ -312,8 +314,10 @@ recharge.
 
 `compute` runs the engine step and then puts the committed state back; `commit` makes the heads of the
 proposal the accepted ones. A step that does not converge raises `ComputeError`, the runtime rejects the
-step and nothing changes. `save_state` holds the heads, the wet/dry flags and the engine clock; a restarted
-run equals the continuous run bit for bit (tested).
+step and nothing changes. `save_state` holds the heads, the wet/dry flags, the engine clock and the solver
+state (the inner solve lengths `k_in` and `k_in_steady`, and the chunk count a deferred step launches); a
+restarted run equals the continuous run bit for bit (tested). Checkpoints from earlier releases, which have
+no solver state, still load.
 
 ### Ledger
 

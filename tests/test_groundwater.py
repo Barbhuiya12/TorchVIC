@@ -120,6 +120,55 @@ def test_nonconvergence_is_transactional():
     assert torch.equal(m.h, h0) and m.kstp == 0
 
 
+def test_outer_failure_keeps_the_inner_length():
+    # outer_maximum=2 stops the Picard iteration before it closes, but every
+    # inner (PCG) solve closed within its k_in iterations: longer inner
+    # solves cannot help, so k_in stays and the next step costs what a
+    # fresh model's step costs
+    g, m = _closed(outer_maximum=2)
+    k0 = m.k_in
+    with pytest.raises(GroundwaterNotConverged):
+        m.step(1.0)
+    assert m.k_in == k0
+    m.outer_maximum = 100
+    r = m.step(1.0)
+    g, f = _closed()
+    q = f.step(1.0)
+    assert r.converged and r.inner_iterations == q.inner_iterations
+    assert torch.equal(m.h, f.h)
+
+
+def test_open_inner_solves_still_lengthen():
+    # k_in = 2 PCG iterations never close the inner solve: the step fails
+    # in 10 outer iterations, is retried with 8x longer inner solves and
+    # keeps them
+    g, m = _closed(inner_per_outer=2, outer_maximum=10)
+    r = m.step(1.0)
+    assert r.converged and m.k_in == 16
+
+
+def test_failed_step_with_closed_inner_solves_is_one_solve():
+    g, m = _closed(outer_maximum=2)
+    k0 = m.k_in
+    r = m.step(1.0, allow_nonconvergence=True)
+    assert not r.converged and r.outer_iterations == 2
+    assert m.k_in == k0 and r.inner_iterations == 2 * k0
+
+
+@pytest.mark.gpu
+@pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA')
+@pytest.mark.parametrize('graph', [False, True])
+def test_gpu_outer_failure_keeps_the_inner_length(graph):
+    # chunks of 4 outer iterations run past outer_maximum as masked
+    # no-ops: only the 2 active outer iterations may be counted
+    g, m = _closed(device='cuda', cuda_graph=graph, outer_maximum=2,
+                   inner_per_outer=50)
+    r = m.step(1.0, allow_nonconvergence=True)
+    assert not r.converged and r.outer_iterations == 2
+    assert m.k_in == 50 and r.inner_iterations == 100
+    assert m._n_open == 0
+
+
 def test_preconditioners_agree():
     g, a = _closed(precond='jacobi')
     g, b = _closed(precond='rbgs')

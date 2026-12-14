@@ -200,12 +200,13 @@ class GroundwaterModel:
             S[k] = z()
         for k in ('done', 'conv', 'anydry'):
             S[k] = torch.zeros((), device=self.device, dtype=torch.bool)
-        for k in ('it', 'nout', 'nin'):
+        for k in ('it', 'nout', 'nin', 'nopen'):
             S[k] = torch.zeros((), device=self.device, dtype=torch.int64)
         kk, ii, jj = np.meshgrid(np.arange(L), np.arange(R), np.arange(C),
                                  indexing='ij')
         S['red'] = torch.as_tensor((kk + ii + jj) % 2 == 0, device=self.device)
         self._S = S
+        self._n_open = 0
         self._fns = None
         self._graphs = {}
         # state
@@ -593,7 +594,7 @@ class GroundwaterModel:
                     self.inner_dvclose, self.inner_rclose, self.precond,
                     check=True)
 
-    def _post(self, h, ib, x, done, conv, anydry, nout, nin, it, dh):
+    def _post(self, h, ib, x, done, conv, anydry, nout, nin, nopen, it, dh):
         act = ~conv & (nout < self.outer_maximum)
         upd = (ib > 0) & act
         dmax = torch.where(upd, (x - h).abs(), torch.zeros_like(h)).amax()
@@ -603,6 +604,9 @@ class GroundwaterModel:
                            & ~anydry))
         nout.copy_(nout + act.to(nout.dtype))
         nin.copy_(nin + it)
+        # outer iterations whose inner solve was still open after its k_in
+        # iterations (it is never accepted as converged)
+        nopen.copy_(nopen + (act & ~done).to(nopen.dtype))
 
     def _functions(self):
         if self._fns is None:
@@ -628,7 +632,8 @@ class GroundwaterModel:
                     S['x'], S['diag'], S['c'], S['minv'], S['red'], S['r'],
                     S['p'], S['rz'], S['done'], S['it'])
             post(S['h'], S['ib'], S['x'], S['done'], S['conv'],
-                 S['anydry'], S['nout'], S['nin'], S['it'], S['dh'])
+                 S['anydry'], S['nout'], S['nin'], S['nopen'], S['it'],
+                 S['dh'])
 
     def _graph(self, dt, steady):
         key = (float(dt), bool(steady), self.k_in, self.k_in_steady)
@@ -663,7 +668,7 @@ class GroundwaterModel:
         S['h'].copy_(self.h)
         S['hold'].copy_(self.h)
         S['ib'].copy_(self.ibound)
-        for k in ('conv', 'nout', 'nin'):
+        for k in ('conv', 'nout', 'nin', 'nopen'):
             S[k].zero_()
         if defer:
             for _ in range(getattr(self, '_ahead', 1)):
@@ -679,9 +684,11 @@ class GroundwaterModel:
             else:
                 self._chunk(dt, steady)
             n += 1
-            conv, nout, nin = torch.stack(
-                [S['conv'].to(torch.int64), S['nout'], S['nin']]).tolist()
+            conv, nout, nin, nopen = torch.stack(
+                [S['conv'].to(torch.int64), S['nout'], S['nin'],
+                 S['nopen']]).tolist()
             if conv or nout >= self.outer_maximum:
+                self._n_open = nopen
                 if conv:
                     # the chunks a deferred step launches: what converged
                     # steps needed, plus one. A solve that did not converge
@@ -723,10 +730,14 @@ class GroundwaterModel:
         while True:
             conv, nout, nin = self._solve(dt, steady)
             k = self.k_in_steady if steady else self.k_in
-            if conv or k >= self.inner_maximum:
+            if conv or k >= self.inner_maximum or self._n_open == 0:
                 break
-            # not converged with short inner solves (stiff system): retry
-            # the step with 8x longer inner solves and keep them
+            # not converged and some inner solve stayed open after k PCG
+            # iterations (stiff system): retry the step with 8x longer inner
+            # solves and keep them. When every inner solve closed, the
+            # outer (Picard) iteration is what did not converge (switching
+            # RIV/DRN/drying cells, too few outer iterations) and longer
+            # inner solves cannot help: no retry, no change of k_in
             k = min(8 * k, self.inner_maximum)
             if steady:
                 self.k_in_steady = k

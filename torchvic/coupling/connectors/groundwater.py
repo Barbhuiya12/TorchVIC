@@ -572,12 +572,15 @@ class GroundwaterConnector(Connector):
     def save_state(self):
         st = self.model.state_dict()
         return dict(h=st['h'].cpu(), ibound=st['ibound'].cpu(),
-                    time=st['time'], kstp=st['kstp'], t=self.t)
+                    time=st['time'], kstp=st['kstp'], t=self.t,
+                    solver=self.model.solver_state())
 
     def load_state(self, blob):
         self.model.load_state_dict(dict(
             h=blob['h'], ibound=blob['ibound'], time=blob['time'],
             kstp=blob['kstp']))
+        if 'solver' in blob:
+            self.model.load_solver_state(blob['solver'])
         self.t = blob['t']
 
 
