@@ -460,3 +460,21 @@ def test_cuda_graph_replay_matches_eager():
     assert torch.equal(a.discharge, b.discharge)
     assert torch.equal(c.ring_logical(), a.ring_logical().cpu())
     assert torch.equal(c.discharge, a.discharge.cpu())
+
+
+@pytest.mark.parametrize('nsub,L', [(1, 6), (1, 12), (4, 12)])
+@pytest.mark.parametrize('mode', ['fixed', 'exact'])
+def test_return_into_empty_ring_conserves_in_fixed(mode, nsub, L):
+    n = 3
+    r = RC.CascadeRouter(np.arange(n), normalise(np.ones((L, n))),
+                         normalise(np.ones((L, n))), np.ones(n), 86400.0,
+                         nsub)
+    r.load_state(np.zeros((n, r.R)))
+    cells = torch.arange(n)
+    ret = torch.full((n,), 2.0, dtype=torch.float64)
+    r.scale_prop(cells, ret=ret, lo=0, mode=mode)
+    got = sum(float(r._bin(r.logical(i), cells)[0]) for i in range(r.R))
+    if mode == 'fixed':
+        assert abs(got - 2.0) < 1e-12
+    else:
+        assert abs(got - 2.0 * r.R / (L - 1)) < 1e-12

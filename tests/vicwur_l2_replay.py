@@ -641,7 +641,7 @@ def connector_cfgs(case, group):
             demand=dict(series=f['demand']), gw_frac=dict(series=f['gw']),
             cons_frac=dict(series=f['cons']),
             active=[bool(x) for x in case.active],
-            soil=dict(resid_mm=case.resid_mm), group=group)
+            soil=dict(resid_mm=case.resid_mm), mode='exact', group=group)
         if c['remote']:
             cfg['vicwur_wateruse_remote'] = dict(params=inp.remote, exact=True,
                                                  group=group)

@@ -18,6 +18,12 @@ Options (sector axis MUN, ENE, MAN, LIV, IRR; mm per model step, [cell, 5])
     soil         {'resid_mm': [cell]}: resid_moist * depth * 1000 of the
                  bottom layer
     gwm          the VIC-WUR 3.0 GWM switch (no groundwater, no deficit)
+    mode         'fixed' (default) or 'exact'. A return into a ring that
+                 holds no water is spread over all its bins in `fixed`, so
+                 the ring gains what is returned; `exact` adds the return /
+                 (L - 1) to each of the L + nsub - 1 bins as
+                 wu_run_local.c:513-517 does, which puts R / (L - 1) times
+                 the returned volume into the ring (water is created)
 
 State (checkpoint): the held forcing, wu_var (demand, withdrawals, returned,
 consumed) and the remote-use totals/temporaries that local use writes.
@@ -52,8 +58,13 @@ class VicWurWateruseLocalConnector(WurConnector):
     flags = dict(wateruse=True, local_with=True)
 
     def __init__(self, demand=None, gw_frac=None, cons_frac=None,
-                 active=None, soil=None, gwm=False, group=None, **config):
+                 active=None, soil=None, gwm=False, mode='fixed', group=None,
+                 **config):
         super().__init__(group=group, **config)
+        if mode not in ('exact', 'fixed'):
+            raise CouplingError("%s: mode must be 'exact' or 'fixed'"
+                                % self.name)
+        self.mode = mode
         if demand is None or gw_frac is None or cons_frac is None \
                 or soil is None or 'resid_mm' not in soil:
             raise CouplingError('%s: give demand, gw_frac, cons_frac and '
@@ -203,7 +214,8 @@ class VicWurWateruseLocalConnector(WurConnector):
         q_r = _div(_div(rr, 1000.) * area, dt)
         d0, s0 = row(r.discharge), row(r.stream)
         m0 = G.ring_mass(cells)
-        bad = r.scale_prop(cells, withdraw=q_w, ret=q_r, lo=0)
+        bad = r.scale_prop(cells, withdraw=q_w, ret=q_r, lo=0,
+                           mode=self.mode)
         r.recompute(cells)
         r.discharge.index_copy_(0, cells, torch.where(gate, row(r.discharge),
                                                       d0))
@@ -283,7 +295,7 @@ class VicWurWateruseLocalConnector(WurConnector):
                     (L.dgw, L.dsf, L.wgw, L.wsf, L.wdm, st.returned,
                      st.consumed), agw=agw,
                     efr_q=efr.q if efr_on else None, dam=dk, cgw=cgw,
-                    gwm=self.gwm)
+                    gwm=self.gwm, exact=self.mode == 'exact')
         if not self.gwm:
             a_m3 = r.area.index_select(0, cells) / 1000.
             d, _ = WU.pump_depth(av_gw, agw, cgw, af, cv)

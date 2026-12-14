@@ -193,6 +193,7 @@ Defects corrected in `fixed` mode:
 | EFR non-linear baseflow uses cell 0's parameters | each cell's own |
 | dam demand uses the dam cell's area for every service cell and a calendar-indexed month count | the service cell's area and a month-aligned step count |
 | the fcanopy share of rain is lost as throughfall on a leafless vegetated tile | the rain passes and water is conserved |
+| local water use returns water into a river ring that holds none by adding the return divided by `L - 1` to each of the `L + nsub - 1` bins, so the ring gains `(L + nsub - 1) / (L - 1)` times the returned volume | the return is spread over the `L + nsub - 1` bins and the ring gains what is returned |
 | a losing river's aquifer exchange is added to the cell's inflow whatever the river holds, so routed discharge can go negative | solved in the routing sweep (slot `river_exchange`), taken from the water in the reach; see [Groundwater](groundwater.md) |
 | remote water use compares the receiver's demand (mm over the receiver area) with the ring availability (mm over the source area) and edits the ring with the source area, so the ring loses the source/receiver area ratio times the volume the receiver gets | the demand is converted to the source area before the division and the receiver's books are converted back: the ring loses the volume the receiver receives |
 

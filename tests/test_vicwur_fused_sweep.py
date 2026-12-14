@@ -151,3 +151,45 @@ def test_host_forcing_is_device_forcing(tmp_path, monkeypatch):
     assert b.runtime.connectors['vic'].driver.host_forcing
     assert L._diff(L.states(a), L.states(b)) is None
     assert L.outputs_equal(a, b, 0) == []
+
+
+@pytest.mark.skipif(_surf_k is None, reason='needs Triton')
+@pytest.mark.parametrize('nsub,L', [(1, 6), (4, 12)])
+@pytest.mark.parametrize('mode', ['fixed', 'exact'])
+def test_return_into_empty_ring_follows_the_mode(mode, nsub, L):
+    """A return into an empty ring: the kernel puts `ret` into the ring in
+    fixed mode and ret * R / (L - 1) in exact mode, the same totals as
+    CascadeRouter.scale_prop(mode=...)."""
+    import numpy as np
+    from torchvic.model import routing_cascade as RC
+    n, S = 3, 5
+    dev = 'cuda'
+    uh = np.full((L, n), 1.0 / L)
+    r = RC.CascadeRouter(np.arange(n), uh, uh, np.ones(n), 86400.0, nsub,
+                         device=dev)
+    r.load_state(np.zeros((n, r.R)))
+    dem = torch.zeros(n, S, dtype=torch.float64, device=dev)
+    dem[:, 0] = 2.0
+    gfr = torch.ones(n, S, dtype=torch.float64, device=dev)
+    cf = torch.full((n, S), 0.4, dtype=torch.float64, device=dev)
+    act = torch.ones(n, S, dtype=torch.uint8, device=dev)
+    acc = torch.zeros(8, n, dtype=torch.float64, device=dev)
+    outs = tuple(torch.zeros(n, S, dtype=torch.float64, device=dev)
+                 for _ in range(7))
+    # groundwater alone serves the demand, so the ring stays empty until
+    # the return enters it
+    asum = torch.zeros(n, dtype=torch.float64, device=dev)
+    agw = torch.full((n,), 1e9, dtype=torch.float64, device=dev)
+    cgw = torch.zeros(n, dtype=torch.float64, device=dev)
+    WK.wu_local(r, 0, n, 86400.0, asum, dem, gfr, cf, act, acc, outs,
+                agw=agw, cgw=cgw, exact=mode == 'exact')
+    ret = acc[3] / 86400.0
+    assert bool((ret > 0).all())
+    got = r.ring.sum(0)
+    want = ret if mode == 'fixed' else ret * r.R / (L - 1)
+    assert torch.allclose(got, want, rtol=1e-12, atol=0.0), (got, want)
+    # and the torch path on an empty ring gives the same total
+    r.load_state(np.zeros((n, r.R)))
+    cells = torch.arange(n, device=dev)
+    r.scale_prop(cells, ret=ret, lo=0, mode=mode)
+    assert torch.allclose(r.ring.sum(0), want, rtol=1e-12, atol=0.0)
