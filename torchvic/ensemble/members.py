@@ -73,20 +73,30 @@ class Ensemble(object):
         for k, v in out.items():
             if keep is not None and k not in keep and k != 'state':
                 continue
-            res[k] = v if k in ('state', 'state_aux') else self.members(v)
+            res[k] = (v if k in ('state', 'state_aux')
+                      else self.members(v, name=k))
         return res
 
     # ------------------------------------------------------------------
-    def members(self, x):
+    #: outputs of the end of the run: no time axis, the cell axis leads
+    END_OF_RUN = ('soil_moisture', 'soil_moisture_tile')
+
+    def members(self, x, name=None):
         """A simulate output with the member axis exposed.
 
         [time, n*cell, ...]   -> [n, cell, time, ...]
         [n*cell, ...]         -> [n, cell, ...]
         discharge_mm [time, n*outlets] -> [n, outlets, time]
-        Anything else is returned as it is."""
+        Anything else is returned as it is. A shape can fit both readings
+        (a [n*cell, layer] store with n*cell equal to the layer count), so
+        the output's `name` decides: the end-of-run stores in END_OF_RUN
+        lead with the cell axis, every other output with time. Without a
+        name, the time-first reading is tried first as before."""
         if not torch.is_tensor(x) or x.dim() == 0:
             return x
         n, nc = self.n, self.nc
+        if name in self.END_OF_RUN and x.shape[0] == n * nc:
+            return x.reshape((n, nc) + tuple(x.shape[1:]))
         if x.dim() >= 2 and x.shape[1] == n * nc:
             x = x.reshape((x.shape[0], n, nc) + tuple(x.shape[2:]))
             return x.permute(1, 2, 0, *range(3, x.dim())).contiguous()
