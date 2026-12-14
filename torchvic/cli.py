@@ -146,11 +146,6 @@ def cmd_run(args):
             print('TFALLBACK TRUE: temperature solves that found no root and '
                   'kept the previous temperature: '
                   + ', '.join('%s %d' % kv for kv in sorted(_fb.items())))
-        if study is not None and study.observations:
-            print('\nagainst the observations:')
-            for var, row in study.report(out).items():
-                for name, v in row.items():
-                    print('  %-14s %-8s %.4f' % (var, name, v))
         if streams and conv == 'vic4.2d':
             log('\nhistory (VIC 4.2.d\'s convention and files):')
             paths = history.write_history_42d(
@@ -167,6 +162,11 @@ def cmd_run(args):
             paths = []
         for p in paths or []:
             print('wrote %s' % p)
+        if study is not None and study.observations:
+            print('\nagainst the observations:')
+            for var, row in study.report(out).items():
+                for name, v in row.items():
+                    print('  %-14s %-8s %.4f' % (var, name, v))
     return 0
 
 
