@@ -304,3 +304,23 @@ def test_gpu_lanes_ring_equal_units(tmpl, variant):
             assert torch.equal(x[k], y[k]) or bool(
                 ((x[k] == y[k]) | (torch.isnan(x[k]) & torch.isnan(y[k])))
                 .all()), k
+
+
+def test_default_calendar_keeps_kernel_dtype(tmpl):
+    """A default-constructed Calendar and WofostNPK pair stays in the
+    kernel dtype: no state tensor is promoted to float64."""
+    from torchvic.crop.wofost_npk import Calendar, UnitSetup, WofostNPK
+    setup, dates, forc = C.make_case(3, tmpl, ndays=60)
+    m = WofostNPK(tmpl, UnitSetup(**setup))
+    assert m.dt == torch.float32
+    cal = Calendar(dates, tmpl)
+    assert cal.fert_list.dtype == m.dt
+    s = m.init_state()
+    d0 = {k: v.dtype for k, v in s.items() if torch.is_tensor(v)}
+    tt = lambda a: torch.as_tensor(a, dtype=torch.float64)
+    for t in range(len(dates)):
+        s = m.crop_run(s, cal, t, tt(forc['air'][t]), tt(forc['sw'][t]),
+                       tt(forc['co2'][t]), tt(forc['pet'][t]),
+                       tt(forc['ws'][t]))
+    d1 = {k: v.dtype for k, v in s.items() if torch.is_tensor(v)}
+    assert d1 == d0

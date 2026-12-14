@@ -307,9 +307,11 @@ class Calendar(object):
     the fertiliser tables give, per step, List() (first matching date,
     List.c:9-24) and the prefix sum over steps of all matching dates, so
     that List_cumsum(table, n) (List.c:26-50) is prefix[t+1] - prefix[t+1-n].
+    dtype is the dtype of the per-step List() table; it defaults to float32
+    like WofostNPK, so a default pair does not promote the state.
     """
 
-    def __init__(self, dates, tmpl, device='cpu', dtype=torch.float64):
+    def __init__(self, dates, tmpl, device='cpu', dtype=torch.float32):
         T = len(dates)
         self.T = T
         a = np.array(dates, np.int64).reshape(T, 4)
