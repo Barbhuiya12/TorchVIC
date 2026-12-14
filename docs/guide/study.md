@@ -70,7 +70,11 @@ otherwise one cell or a list of them is taken.
 ignoring every position where the observation is not finite: `kge`
 (Gupta et al. 2009), `kge2012` (Kling et al. 2012), `nse`, `lognse`
 (low flows), `r`, `mse`, `rmse`, `mae`, `pbias`. A series with no finite
-observation scores NaN.
+observation scores NaN in every metric. A study file warns when an
+observation has no finite value inside the run window (wrong years, a
+`date_format` that parses but reads the wrong day, a window that moved), and
+unless `--quiet` is given it logs how many values of a gappy record fall
+inside it.
 
 ```python
 from torchvic import metrics

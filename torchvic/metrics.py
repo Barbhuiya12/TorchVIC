@@ -3,7 +3,10 @@
 Every metric here takes `sim` and `obs` of the same shape, reduces along
 `dim` (time by default), ignores any position where `obs` is not finite, and
 returns a tensor with `dim` removed -- so a [time, n] simulation against a
-[time, 1] observation gives one number per column.
+[time, 1] observation gives one number per column. A column with no finite
+observation at all has nothing to be compared with and scores NaN in every
+metric; without that, its sums of squares are both zero and NSE would read
+1, MSE 0, a perfect score for a simulation that was compared with nothing.
 
 The metrics themselves:
 
@@ -46,6 +49,13 @@ def _masked(sim, obs, dim):
     return sim, obs, m, n
 
 
+def _nan_if_empty(out, m, dim):
+    """`out`, with NaN where the mask `m` (1 where the observation is
+    finite) is empty along `dim`."""
+    empty = ~(m > 0).any(dim)
+    return torch.where(empty, torch.full_like(out, float('nan')), out)
+
+
 def _moments(sim, obs, dim, eps=1e-12):
     sim, obs, m, n = _masked(sim, obs, dim)
     mu_s = sim.sum(dim) / n
@@ -60,13 +70,15 @@ def _moments(sim, obs, dim, eps=1e-12):
 
 def pearson_r(sim, obs, dim=0, eps=1e-12):
     """Pearson correlation, -1 to 1."""
-    _, _, var_s, var_o, cov, _, _ = _moments(sim, obs, dim)
-    return cov / (torch.sqrt(var_s.clamp(min=eps) * var_o.clamp(min=eps)))
+    _, _, var_s, var_o, cov, m, _ = _moments(sim, obs, dim)
+    return _nan_if_empty(
+        cov / (torch.sqrt(var_s.clamp(min=eps) * var_o.clamp(min=eps))),
+        m, dim)
 
 
 def kge(sim, obs, dim=0, variant='2009', eps=1e-12, components=False):
     """Kling-Gupta efficiency. `variant` is '2009' (Gupta) or '2012' (Kling)."""
-    mu_s, mu_o, var_s, var_o, cov, _, _ = _moments(sim, obs, dim)
+    mu_s, mu_o, var_s, var_o, cov, m, _ = _moments(sim, obs, dim)
     sd_s, sd_o = torch.sqrt(var_s.clamp(min=eps)), torch.sqrt(var_o.clamp(min=eps))
     r = cov / (sd_s * sd_o)
     beta = mu_s / torch.where(mu_o.abs() > eps, mu_o,
@@ -85,9 +97,11 @@ def kge(sim, obs, dim=0, variant='2009', eps=1e-12, components=False):
         raise ValueError("kge variant is '2009' or '2012', not %r" % variant)
     ed = torch.sqrt(((r - 1.0) ** 2 + (var_term - 1.0) ** 2
                      + (beta - 1.0) ** 2).clamp(min=0.0))
-    out = 1.0 - ed
+    out = _nan_if_empty(1.0 - ed, m, dim)
     if components:
-        return out, dict(r=r, alpha=var_term, beta=beta)
+        return out, dict(r=_nan_if_empty(r, m, dim),
+                         alpha=_nan_if_empty(var_term, m, dim),
+                         beta=_nan_if_empty(beta, m, dim))
     return out
 
 
@@ -101,7 +115,7 @@ def nse(sim, obs, dim=0, eps=1e-12):
     mu_o = obs.sum(dim) / n
     num = (((sim - obs) * m) ** 2).sum(dim)
     den = (((obs - mu_o.unsqueeze(dim)) * m) ** 2).sum(dim)
-    return 1.0 - num / den.clamp(min=eps)
+    return _nan_if_empty(1.0 - num / den.clamp(min=eps), m, dim)
 
 
 def log_nse(sim, obs, dim=0, eps=None, floor=1e-6):
@@ -123,7 +137,7 @@ def log_nse(sim, obs, dim=0, eps=None, floor=1e-6):
 
 def mse(sim, obs, dim=0):
     sim, obs, m, n = _masked(sim, obs, dim)
-    return (((sim - obs) * m) ** 2).sum(dim) / n
+    return _nan_if_empty((((sim - obs) * m) ** 2).sum(dim) / n, m, dim)
 
 
 def rmse(sim, obs, dim=0):
@@ -132,15 +146,16 @@ def rmse(sim, obs, dim=0):
 
 def mae(sim, obs, dim=0):
     sim, obs, m, n = _masked(sim, obs, dim)
-    return (((sim - obs) * m).abs()).sum(dim) / n
+    return _nan_if_empty((((sim - obs) * m).abs()).sum(dim) / n, m, dim)
 
 
 def pbias(sim, obs, dim=0, eps=1e-12):
     """Per cent bias; positive means the simulation is too high."""
     sim, obs, m, n = _masked(sim, obs, dim)
     s, o = sim.sum(dim), obs.sum(dim)
-    return 100.0 * (s - o) / torch.where(o.abs() > eps, o,
-                                         torch.full_like(o, eps))
+    return _nan_if_empty(
+        100.0 * (s - o) / torch.where(o.abs() > eps, o,
+                                      torch.full_like(o, eps)), m, dim)
 
 
 #: name -> (function, +1 if larger is better, -1 if smaller is better)
