@@ -289,8 +289,11 @@ class ReservoirConnector(SweepPlugin, Connector):
         dS = S1 - self._S0
         scale = (raw.sum() + ev.sum() + W.sum() + down.sum()
                  + (self._S0.abs() + S1.abs()).sum())
+        # the water taken from the router and the release and spill given
+        # back to it are exchanges with the routing module (its X terms)
         p.balance = Balance(I_ext=raw.sum(), ET=ev.sum(),
                             Q_out=down.sum() + W.sum(), dS=dS.sum(),
+                            X_in_Q=raw.sum(), X_out_Q=down.sum(),
                             n_terms=8 * self.R, scale=scale)
         p.exports = dict(storage=S1.clone(), supplied=W.clone())
         p.series = dict(storage=S1.clone().unsqueeze(0),
