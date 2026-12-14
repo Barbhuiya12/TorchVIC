@@ -185,6 +185,11 @@ class FloodEngine(object):
                  every face that touches it carries nothing (the engine sets
                  its bed to 1e7 m, LISFLOOD-FP's `nodata_elevation`; `dem`
                  itself is not changed).
+    end          'clip' (default): the last step of an interval ends exactly
+                 at its end; 'overshoot': LISFLOOD-FP's `while t < T`, the
+                 last step is taken whole and the interval ends after T
+                 (rain and point inflow are booked for the time run). Every
+                 backend (torch, Triton, multi-GPU) follows it.
     track_edges  accumulate the outflow of every boundary face over an
                  interval (float64, m3; `run` returns it as `edge_out`):
                  the per-outlet return flow of two-way coupling. Off by

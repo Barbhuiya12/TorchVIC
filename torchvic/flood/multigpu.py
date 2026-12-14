@@ -57,7 +57,7 @@ try:
 except ImportError:                       # CPU-only torch has no Triton
     from ..core.triton_stub import triton, tl
 
-from .triton_step import TritonStepper, k_clock2, _fma
+from .triton_step import TritonStepper, k_clock2, _fma, first_step
 
 #: halo rows on each inner side of a strip
 HALO = 2
@@ -352,7 +352,7 @@ class MultiGPU(object):
                         torch.full_like(hm, e.max_dt))
         if e.dtype == torch.float32:
             d = d.to(torch.float32).to(torch.float64)
-        st0.dt.copy_(torch.minimum(d, e.T - e.t_rel).reshape(1))
+        st0.dt.copy_(first_step(d, e.T - e.t_rel, e.clip_end).reshape(1))
         e.acc[7] = torch.minimum(e.acc[7], d)
         e.acc[5] = torch.minimum(e.acc[5], st0.dt[0])
         e.acc[6] = torch.maximum(e.acc[6], st0.dt[0])
@@ -422,7 +422,8 @@ class MultiGPU(object):
                        st.RP, st.par, se.eacc, ny, se.nx,
                        F64=se.dtype == torch.float64, EDGE=False, BLOCK=1024,
                        NPM=self.nslot, cnt_ptr=st.fcnt, CNT=True, FMA=_fma(),
-                       PMS=False, num_warps=4, enable_fp_fusion=_fma())
+                       PMS=False, CLIP=se.clip_end, num_warps=4,
+                       enable_fp_fusion=_fma())
 
     def step(self):
         """One sub-step on every GPU (streams of the strips; call inside
