@@ -243,24 +243,107 @@ def test_a_cells_answer_does_not_depend_on_its_neighbours():
         assert torch.equal(both[k][1:2], one[k]), k
 
 
-def test_sunrise_sunset_and_temperature_knots_match_the_reference():
-    lat, elev, n = 47.8, 600.0, 120
+def r_first_slot(elev, lat_deg):
+    """Per day, the 30-second slot at which the radiation grid starts
+    (h = -hss, the hour angle of sunrise) and the cosine of the solar zenith
+    angle there, cosegeom cos(hss) + sinegeom, as r_solar_geom computes it,
+    with the size of the two terms that are summed."""
+    lat = min(max(lat_deg * C.RAD_PER_DEG, -np.pi / 2), np.pi / 2)
+    coslat, sinlat = np.cos(lat), np.sin(lat)
+    dh = C.SW_RAD_DT / C.SEC_PER_RAD
+    cza, slot, size = np.zeros(365), np.zeros(365, int), np.zeros(365)
+    for i in range(365):
+        decl = C.MIN_DECL * np.cos((i + C.DAYS_OFF) * C.RAD_PER_DAY)
+        ce, se = coslat * np.cos(decl), sinlat * np.sin(decl)
+        hss = np.arccos(min(max(-se / ce, -1), 1))
+        h0 = np.arange(-hss, hss, dh)[0]
+        cza[i] = ce * np.cos(h0) + se
+        size[i] = max(abs(ce), abs(se))
+        slot[i] = int(min(max((12 * 3600 + h0 * C.SEC_PER_RAD) / C.SW_RAD_DT,
+                              0), 2879))
+    return cza, slot, size
+
+
+def _knots(lit, yday):
+    """The times of the daily minimum and maximum temperature from a
+    [365, 2880] lit mask, as MetSim's set_min_max_hour forms them."""
+    rise, sset = r_rise_set_minutes(lit)
+    ix = np.array(yday) - 1
+    return (rise[ix] - 60.0,
+            C.TMAX_DAYLENGTH_FRACTION * (sset[ix] - rise[ix]) + rise[ix]
+            - 60.0)
+
+
+@pytest.mark.parametrize('lat,elev', [(47.8, 600.0), (31.7, 1500.0)])
+def test_sunrise_sunset_and_temperature_knots_match_the_reference(lat, elev):
+    """The knots equal the reference's, up to one thing: the first slot of a
+    day's radiation grid is the sunrise itself (h = -hss), where the cosine
+    of the zenith angle is zero in exact arithmetic. What is computed there
+    is rounding (about 1e-16, the size of one ulp of the two terms summed),
+    and its sign, which decides whether that slot is lit and so whether
+    sunrise falls one 30-second slot (0.5 min) earlier, depends on how cos,
+    arccos and sin round: numpy and torch, or two CPUs and math libraries,
+    can differ on any day. So (a) the lit slots must agree everywhere except
+    at that slot, whose reference cosine must be rounding-sized, and (b) each
+    day's knots must be those of one of the two readings of that slot, with
+    the sunset and every other slot as in the reference."""
+    n = 120
     geom = mtclim.solar_geometry(_t([lat]), _t([elev]), device=DEV)
     yday = [(100 + i) % 365 + 1 for i in range(n)]
     t_tmin, t_tmax = mtclim.set_max_min_hour(geom['tiny_radfract'], yday)
-    rise, sset = r_rise_set_minutes(r_solar_geom(elev, lat)[0][:365])
-    ix = np.array(yday) - 1
-    want_min = rise[ix] - 60.0
-    want_max = 0.67 * (sset[ix] - rise[ix]) + rise[ix] - 60.0
-    # Sunrise is found on 30-second slots of the radiation fractions. Where the
-    # cosine of a slot is within the last bit of zero, numpy and torch (and
-    # different CPUs) can put it on opposite sides, which moves that day's
-    # sunrise by exactly one slot (0.5 min). Allow that on a few days only.
-    for got, want in ((t_tmin[0].cpu().numpy(), want_min), (t_tmax[0].cpu().numpy(), want_max)):
-        d = np.abs(got - want)
-        one_slot = np.abs(d - 0.5) < 1e-9
-        assert ((d < 1e-9) | one_slot).all(), d.max()
-        assert one_slot.sum() <= 3, int(one_slot.sum())
+    ref = r_solar_geom(elev, lat)[0][:365]
+    cza, slot, size = r_first_slot(elev, lat)
+    eps = np.finfo(float).eps
+    # (a) every lit slot but the first of each day is the reference's
+    lit_ref = ref > 0
+    lit_got = (geom['tiny_radfract'][0, :365] > 0).cpu().numpy()
+    other = np.ones_like(lit_ref)
+    other[np.arange(365), slot] = False
+    assert (lit_ref[other] == lit_got[other]).all()
+    # the one slot that may differ is a rounding-level cosine
+    assert (np.abs(cza) <= 16 * eps * size).all(), np.abs(cza).max()
+    # (b) the knots are those of one of the two readings of that slot
+    flip = lit_ref.copy()
+    flip[np.arange(365), slot] = ~flip[np.arange(365), slot]
+    wants = [_knots(lit_ref, yday), _knots(flip, yday)]
+    got = (t_tmin[0].cpu().numpy(), t_tmax[0].cpu().numpy())
+    for k in (0, 1):
+        ok = np.zeros(n, bool)
+        for w in wants:
+            ok |= np.abs(got[k] - w[k]) < 1e-9
+        assert ok.all(), (k, np.flatnonzero(~ok))
+    # a day's minimum and maximum are of the same reading
+    both = np.zeros(n, bool)
+    for w in wants:
+        both |= (np.abs(got[0] - w[0]) < 1e-9) & (np.abs(got[1] - w[1]) < 1e-9)
+    assert both.all(), np.flatnonzero(~both)
+
+
+def test_knots_follow_the_first_slot_whichever_way_it_rounds():
+    """The platform difference above, made deterministic: reading the first
+    slot of some days the other way (as another CPU's rounding can) moves
+    those days' sunrise by one slot, the minimum by 0.5 min and the maximum
+    by 0.33 x 0.5 min, and nothing else; the reference with the same slots
+    read the same way gives the same knots."""
+    lat, elev, n = 47.8, 600.0, 120
+    geom = mtclim.solar_geometry(_t([lat]), _t([elev]), device=DEV)
+    yday = [(100 + i) % 365 + 1 for i in range(n)]
+    tiny = geom['tiny_radfract'].clone()
+    cza, slot, size = r_first_slot(elev, lat)
+    base = mtclim.set_max_min_hour(tiny, yday)
+    days = np.arange(0, 365, 7)                     # a sixth of the year flipped
+    for d in days:
+        tiny[0, d, slot[d]] = 0.0 if tiny[0, d, slot[d]] > 0 else 1e-3
+    got = mtclim.set_max_min_hour(tiny, yday)
+    lit = (tiny[0, :365] > 0).cpu().numpy()
+    want = _knots(lit, yday)
+    assert np.abs(got[0][0].cpu().numpy() - want[0]).max() < 1e-9
+    assert np.abs(got[1][0].cpu().numpy() - want[1]).max() < 1e-9
+    moved = [np.abs((g - b)[0].cpu().numpy()) for g, b in zip(got, base)]
+    hit = np.isin(np.array(yday) - 1, days)
+    assert (moved[0][~hit] == 0).all() and (moved[1][~hit] == 0).all()
+    assert np.allclose(moved[0][hit], 0.5)
+    assert np.allclose(moved[1][hit], 0.5 * (1 - C.TMAX_DAYLENGTH_FRACTION))
 
 
 def test_hourly_temperature_is_scipys_pchip_through_the_knots():
