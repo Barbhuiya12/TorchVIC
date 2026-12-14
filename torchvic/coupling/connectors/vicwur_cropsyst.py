@@ -224,6 +224,17 @@ class VicWurCropSystConnector(WurConnector):
         w = dict(tmax=tmax, tmin=tmin, srad=sw, rhmin=rh)
         return w, year, doy
 
+    def _with_member_co2(self, wx, n_day):
+        """The weather with the CO2 of the group's vicwur_co2 member, one row a day [n_day, N],
+        when the weather carries no co2 of its own."""
+        co2 = getattr(self.group, 'roles', {}).get('co2')
+        if wx.get('co2') is not None or co2 is None:
+            return wx
+        f = co2.f.to(self.dev)
+        rows = [f.get(d).reshape(-1).expand(self.N).to(torch.float64)
+                for d in range(n_day)]
+        return dict(wx, co2=torch.stack(rows))
+
     def _maybe_build(self):
         if self.run_ is not None:
             return
@@ -251,6 +262,8 @@ class VicWurCropSystConnector(WurConnector):
                                 'and lon=)' % self.name)
         lat = np.asarray(lat, dtype=np.float64).reshape(-1)
         lon = np.asarray(lon, dtype=np.float64).reshape(-1)
+        wx = self._with_member_co2(wx, len(year))
+        cfg = cse.connector_co2_cfg(cfg, wx, self.name)
         self.run_ = cse.build_run(cfg, wx, lat, lon, year, doy, self.N, dev)
         self.n_day = self.run_.tables.n_day
         self.L = self.run_.n_layer

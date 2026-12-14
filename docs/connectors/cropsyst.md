@@ -21,7 +21,7 @@ Data inputs of the engine:
 |---|---|---|---|
 | crop, management and rotation files | CropSyst database of the VIC-CropSyst package (`db_dir`) | none (parameter files) | crop parameters, management operations (fertiliser, tillage) and the sowing calendar; the rotation files give the sowing calendar (the WOFOST backend's `start_doy` does not apply) |
 | irrigation parameter file | file of the VIC-CropSyst package | none (parameter file) | irrigation technology table: allowable depletion and losses of the applied water |
-| weather arrays | `weather` option | tmax, tmin: C; srad: W m-2; rhmin: % | daily weather (tmax, tmin, srad, rhmin; optional et_ref); if absent, built from the VIC case's forcing. The reference evapotranspiration comes from the arrays or from `vic.pet` |
+| weather arrays | `weather` option | tmax, tmin: C; srad: W m-2; rhmin: % | daily weather (tmax, tmin, srad, rhmin; optional et_ref; for the CO2 response also co2 (ppm), and optionally delta, gamma and ra); if absent, built from the VIC case's forcing, which carries no co2, delta, gamma or ra. The CO2 response needs the run's CO2: `co2` in the `weather` option, or, in `vicwur_cropsyst`, the `vicwur_co2` member of the group (its CO2 of each day is forwarded when the weather has no `co2`). Without either (always so in the `crop` connector with weather built from the VIC case) the response is off and `co2_response: true` is refused; `co2_response: false` turns it off in every case. delta, gamma and ra are the engine's constants (0.1, 0.065, 0.002, the reference's values) unless given. The reference evapotranspiration comes from the arrays or from `vic.pet` |
 
 Connection inputs of the `crop` connector:
 
