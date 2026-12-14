@@ -61,6 +61,42 @@ def _load_arrays(path, threads=8):
     return {k[:-4].replace('|', '/'): v for k, v in got.items()}
 
 
+def _refuse_run_cell_mismatch(path, run, domain):
+    """Raise where the parameter file's `run_cell` selects other cells than
+    the domain's active set (which came from the mask)."""
+    import numpy as np
+    active = active_cells(run, domain.mask)       # raises VIC's log_err
+    if int(active.sum()) != domain.n_active or \
+            not np.all(active[domain.rows, domain.cols]):
+        raise ValueError(
+            '%s selects %d cells with run_cell and the domain mask '
+            'selects %d; VIC runs the run_cell set '
+            '(get_global_domain.c:70-78). Build the domain as '
+            'ImageDomain(domain_file, names, params=%r) so the active '
+            'set is the one VIC would use'
+            % (os.path.basename(path), int(active.sum()),
+               domain.n_active, os.path.basename(path)))
+
+
+def check_run_cell(path, domain):
+    """Refuse a parameter file whose `run_cell` selects other cells than the
+    mask-selected active set of `domain`, as ImageParams does when it reads
+    the file. For a caller that cuts the domain into pieces before the file
+    is read (a sharded run): the whole domain is compared here, once, because
+    a piece's own cell count never equals the file's. Only `run_cell` is
+    read, not the whole file."""
+    import xarray as xr
+    if hasattr(path, 'data_vars'):
+        run = _run_cell_of(path)
+    else:
+        if not os.path.exists(path):
+            _open(path)                  # raises the file-not-found message
+        with xr.open_dataset(path) as ds:
+            run = _run_cell_of(ds)
+    if run is not None and domain.run_cell is None:
+        _refuse_run_cell_mismatch(path, run, domain)
+
+
 def _cache_path(path, domain, cls):
     """Where the parameters of `path` reduced to `domain`'s active cells are
     kept: a binary next to the input (.torchvic_cache/), named by the
@@ -212,17 +248,7 @@ class ImageParams(object):
         # substitution can be caught, and it is caught rather than absorbed.
         run = _run_cell_of(ds)
         if run is not None and domain.run_cell is None:
-            active = active_cells(run, domain.mask)   # raises VIC's log_err
-            if int(active.sum()) != domain.n_active or \
-                    not np.all(active[domain.rows, domain.cols]):
-                raise ValueError(
-                    '%s selects %d cells with run_cell and the domain mask '
-                    'selects %d; VIC runs the run_cell set '
-                    '(get_global_domain.c:70-78). Build the domain as '
-                    'ImageDomain(domain_file, names, params=%r) so the active '
-                    'set is the one VIC would use'
-                    % (os.path.basename(path), int(active.sum()),
-                       domain.n_active, os.path.basename(path)))
+            _refuse_run_cell_mismatch(path, run, domain)
         #: Hours from GMT, per active cell. VIC carries it as a soil parameter
         #: and the image driver uses it to place the solar day; here it is
         #: what lets `aggregate_to_daily` bin on the *local* day instead of

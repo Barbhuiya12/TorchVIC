@@ -79,8 +79,10 @@ def restrict_domain(dom, index):
         if v is not None:
             setattr(dom, a, v[sl])
     dom.n_active = int(len(sl))
-    # ImageParams compares a file's run_cell with the domain's; the shard's
-    # own cells are the set it runs
+    # ImageParams compares a file's run_cell with the domain's active set,
+    # and a shard holds only some of the file's cells, so it must not compare.
+    # The comparison on the whole domain is made once, before the shards are
+    # started (parallel.run.run_sharded)
     dom.run_cell = full
     return dom
 
@@ -96,7 +98,7 @@ def sharded(index, n_shards):
 
     def init(self, *a, **k):
         orig(self, *a, **k)
-        if 'range' in info:
+        if 'index' in info:
             raise RuntimeError('two domains built in one shard')
         idx = shard_index(int(self.n_active), n_shards, index)
         info['index'] = idx

@@ -125,6 +125,7 @@ def run_sharded(args, log=print):
     from ..io import history, state_file
     from ..io.domain import ImageDomain
     from ..io.global_param import GlobalParam
+    from ..io.params import check_run_cell
     path = args.input
     if path.lower().endswith(('.yaml', '.yml', '.json')):
         raise SystemExit('--gpus: study files are not sharded')
@@ -143,6 +144,13 @@ def run_sharded(args, log=print):
     if conv == 'vic4.2d' or ogp is not None:
         raise SystemExit('--gpus: the VIC 4.2.d history convention is not '
                          'sharded')
+    # The shards' domains are cut pieces of the mask's active set, so the
+    # parameter file's run_cell can be compared with that set only here, on
+    # the whole domain, as the single run's ImageParams does: a file that
+    # selects other cells than the mask is refused, not run on the mask's.
+    check_run_cell(_case._fix_path(gp.params_file, log),
+                   ImageDomain(_case._fix_path(gp.domain_file, log),
+                               names=gp.domain_vars))
     n = int(args.gpus)
     streams = [] if args.no_history else history.parse_streams(gp, log=log)
     result_dir = None
