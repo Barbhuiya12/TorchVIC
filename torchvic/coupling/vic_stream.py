@@ -424,10 +424,11 @@ def open_stream(global_file, device, dtype, core=None, no_energy=False,
             refused.append('CALENDAR %s with a forcing on the %s calendar'
                            % (cal, fcal.lower()))
     try:
-        if is_daily:
-            w0, w1 = C.window(gp, times, 1)
-        else:
-            w0, w1 = C.window(gp, times, spd)
+        # NRECS counts model steps, so the window is the model's step
+        # whatever the forcing's: a daily forcing at 24 steps a day takes
+        # NRECS / 24 days of records, as case.load's window does; a STARTSEC
+        # drops the part-elapsed first day of a daily forcing, as there
+        w0, w1 = C.window(gp, times, spd)
     except ValueError as e:
         refused.append(str(e))
         w0 = w1 = 0
@@ -500,10 +501,9 @@ def open_stream(global_file, device, dtype, core=None, no_energy=False,
         from ..forcing import daily as daily_forcing
         fields, times = fc.read(dtype=dtype, device='cpu', log=say)
         day = times.astype('datetime64[D]')
-        first = np.datetime64(gp.start_date)
-        last = np.datetime64(gp.end_date)
-        a0_ = int(np.searchsorted(day, first))
-        b0_ = int(np.searchsorted(day, last)) + 1
+        # the days of the window above (STARTDAY to ENDDAY, or NRECS): a
+        # global file with NRECS has no end date
+        a0_, b0_ = w0, w1
         m = C.MTCLIM_MARGIN_DAYS
         lo, hi = max(a0_ - m, 0), min(b0_ + m, len(times))
         lead, n_win = a0_ - lo, b0_ - a0_
