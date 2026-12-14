@@ -33,7 +33,9 @@ def _key(jitfn, args, constexprs):
     nospec = _params(jitfn)
     if len(nospec) != len(args):
         return None
-    k = [id(jitfn), tuple(sorted(constexprs.items()))]
+    # a compiled kernel's function handle is loaded in one device's context
+    k = [id(jitfn), torch.cuda.current_device(),
+         tuple(sorted(constexprs.items()))]
     for a, dns in zip(args, nospec):
         if isinstance(a, torch.Tensor):
             k.append((a.dtype, a.data_ptr() % 16 == 0))
