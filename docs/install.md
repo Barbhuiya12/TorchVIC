@@ -137,7 +137,7 @@ first.
 The unit tests that need no external data run on a CPU:
 
 ```bash
-pip install "torchvic[test]"          # or: pip install -e .[test]
+pip install -e ".[test]"              # from a source checkout; the wheel does not ship tests/
 CUDA_VISIBLE_DEVICES= python -m pytest -q -m "not reference and not slow and not gpu" tests
 ```
 

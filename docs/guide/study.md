@@ -97,7 +97,7 @@ ens = case.ensemble(64)                                     # 64 members, member
 p = ens.member_params({'b_infilt': torch.linspace(0.05, 0.5, 64),
                        'Dsmax': torch.linspace(1.0, 30.0, 64)})
 out = torchvic.run(ens, p=p)
-runoff = ens.split_members(out['runoff'], 64)               # [member, time, cell]
+runoff = ens.split_members(out['runoff'], 64)               # [time, member, cell]
 ```
 
 Each member routes to its own outlet, so member `m`'s discharge is column
