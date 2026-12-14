@@ -20,13 +20,27 @@ tools remove such pits without touching the rest of the terrain:
                             path through the DEM, and the path is made
                             non-increasing downstream
 
+The local-inertial solver moves water through the four faces of a cell
+(W, E, N, S) and has no diagonal flux, so every neighbourhood here is the
+four-face one. A cell keeps its elevation when a chain of face neighbours
+leads from it to an open edge along which no cell is higher than the cell
+itself (the chain need not descend); otherwise it lies in a depression and
+is raised to the lowest level at which such a chain exists (fill; breaching
+lowers a path out of the depression instead).
+A lower cell that touches only at a corner does not count, a depression is
+a four-connected set of cells, and a burnt river is a chain of cells that
+share faces. (With eight neighbours a diagonal ditch would count as
+drained, and a river burnt along a diagonal would be a row of cells that
+touch only at corners and are closed pits for the solver.)
+
 All functions take and return numpy float64 arrays [ny, nx], row 0 north.
 """
 import heapq
 
 import numpy as np
 
-_N8 = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
+#: the four faces of the solver's cell (d row, d col)
+_N4 = [(-1, 0), (0, -1), (0, 1), (1, 0)]
 
 
 def _outlets(shape, edges):
@@ -50,8 +64,9 @@ def _priority_flood(z, edges='NESW', valid=None):
     """Fill level and the parent (toward the outlet) of every cell.
 
     The flood starts from the open edges (and from cells next to invalid
-    cells); a cell's level is max(own elevation, level of the cell it was
-    reached from). Returns (level, parent flat index, processing order)."""
+    cells) and spreads through the four faces; a cell's level is
+    max(own elevation, level of the cell it was reached from). Returns
+    (level, parent flat index, processing order)."""
     z = np.asarray(z, dtype=np.float64)
     ny, nx = z.shape
     valid = np.ones(z.shape, bool) if valid is None else np.asarray(valid)
@@ -77,7 +92,7 @@ def _priority_flood(z, edges='NESW', valid=None):
         l0, _, k = heapq.heappop(heap)
         order.append(k)
         r, c = divmod(k, nx)
-        for dr, dc in _N8:
+        for dr, dc in _N4:
             rr, cc = r + dr, c + dc
             if 0 <= rr < ny and 0 <= cc < nx:
                 kk = rr * nx + cc
@@ -124,12 +139,12 @@ def breach_depressions(z, edges='NESW', epsilon=0.0, valid=None):
 
 
 def fill_pits(z):
-    """Raise single-cell pits to their lowest 8-neighbour."""
+    """Raise single-cell pits to their lowest face neighbour (W/E/N/S)."""
     z = np.asarray(z, dtype=np.float64)
     p = np.pad(z, 1, mode='edge')
     ny, nx = z.shape
     nb = np.stack([p[1 + dr:1 + dr + ny, 1 + dc:1 + dc + nx]
-                   for dr, dc in _N8])
+                   for dr, dc in _N4])
     lo = nb.min(axis=0)
     return np.where(z < lo, lo, z)
 
@@ -144,7 +159,7 @@ def condition(z, method='fill', min_depth=0.0, edges='NESW', epsilon=0.0,
     z = np.asarray(z, dtype=np.float64)
     full = fill_depressions(z, edges, 0.0, valid)
     depth = np.nan_to_num(full - z)
-    lab, n = ndimage.label(depth > 0, structure=np.ones((3, 3)))
+    lab, n = ndimage.label(depth > 0)       # default structure: four faces
     if n == 0:
         return z.copy(), dict(depressions=0, changed=0, max_change=0.0)
     dmax = ndimage.maximum(depth, lab, index=np.arange(1, n + 1))
@@ -227,9 +242,10 @@ def river_cells(fdir_path, box, min_area_km2):
 
 
 def _least_cost_path(z, a, b, pad):
-    """Cells of the least-cost 8-connected path a -> b (cost: elevation
-    above the lower end + a small length term) inside the bounding box of
-    a and b grown by `pad` cells."""
+    """Cells of the least-cost path a -> b (cost: elevation above the lower
+    end + a small length term) inside the bounding box of a and b grown by
+    `pad` cells. The path is four-connected: consecutive cells share a face,
+    the only way water passes between cells in the solver."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import dijkstra
     ny, nx = z.shape
@@ -241,7 +257,7 @@ def _least_cost_path(z, a, b, pad):
     cost = np.maximum(sub - base, 0.0) + 1e-3
     idx = np.arange(h * w).reshape(h, w)
     rows, cols, vals = [], [], []
-    for dr, dc in _N8:
+    for dr, dc in _N4:
         s0 = idx[max(0, -dr):h - max(0, dr), max(0, -dc):w - max(0, dc)]
         s1 = idx[max(0, dr):h + min(0, dr), max(0, dc):w + min(0, dc)]
         L = np.hypot(dr, dc)
@@ -297,10 +313,11 @@ def burn_rivers(z, lonlat_to_rc, rivers, dvic=0.0625, depth=0.0, pad=10):
     For each coarse river cell, the node is the lowest DEM cell inside its
     footprint (for a downstream cell outside the grid: the lowest cell of
     the grid edge it lies beyond, within its footprint); consecutive nodes
-    along the D8 links are joined by a least-cost path; along each path the
-    elevation is replaced by its non-increasing least-squares fit
-    (monotone_profile, minus `depth`). Returns (dem, mask of burnt
-    cells)."""
+    along the D8 links are joined by a least-cost four-connected path (a
+    chain of cells that share faces, whatever the direction of the coarse
+    link); along each path the elevation is replaced by its non-increasing
+    least-squares fit (monotone_profile, minus `depth`). Returns (dem, mask
+    of burnt cells)."""
     z = np.asarray(z, dtype=np.float64)
     ny, nx = z.shape
     out = z.copy()

@@ -192,7 +192,8 @@ def test_lisflood_gpu_compat(tmp_path, name):
 # DEM conditioning
 # ---------------------------------------------------------------------------
 def _drains(z, edges='NESW'):
-    """True if every cell has a non-ascending 8-path to an open edge."""
+    """True if no cell changes under fill: every cell has a chain of face
+    neighbours to an open edge along which no cell is higher than itself."""
     full = D.fill_depressions(z, edges)
     return np.allclose(full, z)
 
@@ -247,6 +248,127 @@ def test_burn_rivers_path_non_increasing():
     out, burnt = D.burn_rivers(z, rc, rivers, dvic=1.0)
     assert burnt.sum() > 20
     assert out[30, 35] > 3.0               # the pit is raised, not carried
+
+
+def _sink_depth4(z):
+    """Depth of every cell below its lowest face neighbour (the solver moves
+    water through the W/E/N/S faces only); the outside of the grid counts as
+    infinitely low, so an edge cell is never a sink."""
+    p = np.pad(z, 1, mode='constant', constant_values=-np.inf)
+    nb = np.stack([p[:-2, 1:-1], p[2:, 1:-1], p[1:-1, :-2], p[1:-1, 2:]])
+    return np.maximum(nb.min(axis=0) - z, 0.0)
+
+
+def _diagonal_ditch(n=14, drop=20.0):
+    """Plane at 10 m with a ditch along the diagonal: each ditch cell is
+    lower than its diagonal neighbours but touches the plane (higher) on all
+    four faces, so the ditch drains for an 8-neighbour rule only."""
+    z = np.full((n, n), 10.0)
+    for k in range(n):
+        z[k, k] = 10.0 - drop - 0.1 * k
+    return z
+
+
+def test_condition_fills_pits_the_solver_cannot_drain():
+    """The engine has four faces per cell: a cell whose only lower neighbour
+    is diagonal is a closed pit, and `condition` must fill it."""
+    z = _diagonal_ditch()
+    assert _sink_depth4(z).max() > 20.0
+    out, info = D.condition(z, 'fill', min_depth=5.0)
+    assert info['depressions'] >= 1
+    assert _sink_depth4(out).max() <= 5.0
+    out, _ = D.condition(z, 'fill', min_depth=0.0)
+    assert _sink_depth4(out).max() == 0.0
+    # breaching lowers a face-connected path instead
+    out, _ = D.condition(z, 'breach', min_depth=5.0)
+    assert _sink_depth4(out).max() <= 5.0
+    assert (out <= z).all()
+
+
+def test_fill_pits_uses_the_four_faces():
+    z = np.full((8, 8), 10.0)
+    z[4, 4] = 5.0
+    z[5, 5] = 4.0                           # lower, but only diagonal
+    p = D.fill_pits(z)
+    assert p[4, 4] == 10.0                  # raised to its lowest face neighbour
+    assert p[5, 5] == 10.0
+
+
+def test_condition_drains_by_a_chain_of_face_neighbours():
+    """A cell keeps its elevation when a chain of face neighbours leads from
+    it to an open edge along which no cell is higher than the cell itself
+    (the chain need not descend); otherwise it lies in a depression and is
+    raised to the lowest level at which such a chain exists. Not every cell
+    with a not-higher face neighbour keeps its elevation."""
+    # a flat two-cell pit: each cell has a not-higher face neighbour (the
+    # other one), but the chain ends in the pit, not at an edge
+    z = np.full((9, 9), 10.0)
+    z[4, 4] = z[4, 5] = 5.0
+    out, info = D.condition(z, 'fill', min_depth=1.0)
+    assert info['depressions'] == 1 and info['changed'] == 2
+    assert out[4, 4] == out[4, 5] == 10.0
+    # a channel that descends to the open west edge drains: nothing changes
+    z = np.full((9, 9), 10.0)
+    z[4, :5] = [1.0, 2.0, 3.0, 4.0, 5.0]
+    out, info = D.condition(z, 'fill', min_depth=0.0, edges='W')
+    assert info['changed'] == 0 and (out == z).all()
+    # the chain need not descend: along [1, 3, 8, 5, 10] (open edge on the
+    # left) the 5 m cell lies behind the 8 m cell and is raised to 8, the
+    # 10 m cell keeps its elevation (no cell on its chain is higher than 10)
+    z = np.full((9, 9), 20.0)
+    z[4, :5] = [1.0, 3.0, 8.0, 5.0, 10.0]
+    out, info = D.condition(z, 'fill', min_depth=0.0, edges='W')
+    assert info['depressions'] == 1 and info['changed'] == 1
+    assert np.argwhere(out != z).tolist() == [[4, 3]] and out[4, 3] == 8.0
+    assert out[4, 4] == 10.0
+    # a lower cell that touches only at a corner does not count
+    z = np.full((9, 9), 10.0)
+    z[4, 4], z[5, 5] = 5.0, 4.0
+    out, info = D.condition(z, 'fill', min_depth=0.0)
+    assert out[4, 4] == 10.0 and out[5, 5] == 10.0
+
+
+def test_burn_rivers_path_is_face_connected():
+    """A burnt river must be a chain of cells that share faces, also where
+    the coarse D8 link runs along a diagonal."""
+    from scipy import ndimage
+    n = 40
+    r, c = np.mgrid[0:n, 0:n]
+    z = 10.0 - 0.01 * (r + c)
+    z[5, 5] -= 0.5
+    z[n - 1, n - 1] -= 0.5
+    out, burnt = D.burn_rivers(z, lambda lon, lat: (lat, lon),
+                               [(5.0, 5.0, n - 1.0, n - 1.0, 9000.0)],
+                               dvic=0.02, depth=3.0, pad=3)
+    lab, nlab = ndimage.label(burnt)        # default structure: four faces
+    assert nlab == 1
+    assert burnt[5, 5] and burnt[n - 1, n - 1]
+    # every burnt cell, the outlet apart, has a face neighbour that is not
+    # higher: the river is a channel for the solver
+    assert _sink_depth4(out)[burnt].max() == 0.0
+
+
+def test_burnt_diagonal_river_conveys_water():
+    """Water put into the head of a burnt diagonal river stays in it: the
+    river is a face-connected channel, not a row of closed pits."""
+    n, dx = 40, 30.0
+    r, c = np.mgrid[0:n, 0:n]
+    z = 10.0 - 0.01 * (r + c)
+    z[5, 5] -= 0.5
+    z[n - 1, n - 1] -= 0.5
+    out, burnt = D.burn_rivers(z, lambda lon, lat: (lat, lon),
+                               [(5.0, 5.0, n - 1.0, n - 1.0, 9000.0)],
+                               dvic=0.02, depth=3.0, pad=3)
+    out, _ = D.condition(out, 'fill', 0.0, 'NESW')
+    e = FloodEngine(out, dx, 0.03, free_edges={'E': 1e-3, 'S': 1e-3},
+                    inflow_points=[(5, 5)], device='cpu')
+    q = 3.0
+    for _ in range(4):
+        e.run(3600.0, inflow=[q * 3600.0])
+    h = e.h.numpy()
+    inflow = q * 3600.0 * 4
+    assert h[5, 5] < 1.0                    # no pool at the head
+    assert h[~burnt].sum() * dx * dx < 0.1 * inflow
 
 
 def test_monotone_profile():
