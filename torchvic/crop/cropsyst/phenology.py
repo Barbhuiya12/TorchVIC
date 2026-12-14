@@ -46,6 +46,12 @@ tests/oracle/ref_cropsyst_phenology.cpp, which drives the compiled reference obj
 - Period durations come from the legacy keys (crop_param_class.cpp:922-937, 955-962): accrescence =
   peak_LAI - emergence, culminescence = senescence - peak_LAI, senescence = full_senescence -
   senescence; zero durations become 10; root elongation defaults to 1040 (:199).
+- The photoperiod factor uses the land unit's Sun (perform_op.cpp:493; thermal_time_common.cpp:111):
+  the day length of Sun::calc_day_length_hours (sun.cpp:114-140; `day_length_hours` here). The
+  land unit runs the crop's start_day before it updates the Sun (VIC_land_unit_simulation.cpp:311,
+  316), so the crop reads the PREVIOUS day's length, and the constructor's 12 h on the first day
+  of a run (sun.cpp:31); engine.day_tables builds that lagged row. Where the sun never sets the
+  function returns 0 h, as it does in the polar night (sun.cpp:131-137).
 - Parameter adjustments ([adjustment:n] in the .crp, event_scheduler_crop.cpp:120-150) overwrite a
   thermal time temperature on (synchronised stage day + offset), after that day's accumulation
   (Crop_common::start_day runs after the thermal time, crop_cropsyst.cpp:1997-2001). Adjustments of
@@ -209,6 +215,23 @@ def photoperiod_factor(day_length, stop, unconstrained):
     f = torch.where(unconstrained >= stop, long_day, short_day)
     f = _cmin(_cmax(f, zero), one)
     return torch.where(stop == unconstrained, one, f)
+
+
+def day_length_hours(lat_deg, doy):
+    """Sun::calc_day_length_hours (common/weather/sun.cpp:114-140): hours between sunrise and
+    sunset from the solar declination of the day of year (sin(dec) = 0.3979 sin(4.869 + 0.0172 d +
+    0.03345 sin(6.224 + 0.0172 d))) and the latitude; the half day arc is converted with
+    rad_to_hours = 7.64 (corn/measure/measures.h:22). Where the sun does not rise or set
+    (|x| >= 1 below) the reference returns 0 h, also in the polar day; that is kept. lat_deg [deg]
+    and doy broadcast; float64."""
+    lat = torch.as_tensor(lat_deg, dtype=torch.float64) * (math.pi / 180.0)
+    d = torch.as_tensor(doy, dtype=torch.float64)
+    sin_dec = 0.3979 * torch.sin(4.869 + 0.0172 * d + 0.03345 * torch.sin(6.224 + 0.0172 * d))
+    x = -torch.sin(lat) * sin_dec / (torch.cos(lat) * torch.sqrt(1.0 - sin_dec * sin_dec))
+    one_minus_x2 = 1.0 - x * x
+    up = one_minus_x2 > 0.0
+    half_arc = math.pi / 2 - torch.atan(x / torch.sqrt(torch.where(up, one_minus_x2, torch.ones_like(x))))
+    return torch.where(up, half_arc * 7.64, torch.zeros_like(half_arc))
 
 
 def stress_adjusted_temperature(sens_water_stress, tmax, senescence_reduction_factor,
@@ -497,9 +520,11 @@ def step(state: PhenologyState, params: PhenologyParams, day, tmax, tmin, day_le
          ) -> PhenologyState:
     """One day of E6 for every tile, in the order of Crop_complete::start_day and end_day
     (crop_cropsyst.cpp:1938-1948, 2026-2029). Inputs broadcast over the batch shape:
-    tmax, tmin [deg C] air temperatures; day_length [h] (photoperiod only); water_stress_index of
-    the previous day, vpd_max [kPa] and the canopy's senescence reduction factor (stress-adjusted
-    temperature; defaults give no adjustment). Tiles without a crop are left unchanged."""
+    tmax, tmin [deg C] air temperatures; day_length [h] (photoperiod only; 12 h when not given,
+    the Sun's initial value, the engine supplies the day's value from `day_length_hours`);
+    water_stress_index of the previous day, vpd_max [kPa] and the canopy's senescence reduction
+    factor (stress-adjusted temperature; defaults give no adjustment). Tiles without a crop are
+    left unchanged."""
     p = state
     P = params
     on = p.present

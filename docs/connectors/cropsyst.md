@@ -84,6 +84,7 @@ With nitrogen on, the connector also exports `n_stress` (1), `soil_no3_n` and `s
 ### Features
 
 * **Crop growth** per crop tile: sowing, canopy and root growth, phenology and yield; with `vicwur_cropsyst`, per snow band.
+* **Photoperiod.** A crop with a long-day or short-day response reads the day length of its latitude and day of year (CropSyst's solar declination formula; it is not an input). As in VIC-CropSyst the crop reads the previous day's value, and 12 h on the first day of a run.
 * **Water uptake** from VIC's layer moisture. With the `crop` connector it is an output and VIC keeps its transpiration. With `vicwur_cropsyst` it is written into VIC's soil layers as transpiration (hook `transp`) and reaches VIC on the next day, as in VIC-CropSyst.
 * **Soil layers.** The engine takes its layer count from the `soil` option and VIC from `NLAYER`; VIC-CropSyst uses 17 layers. Its wilting-point floor below the top layer is the hook `wpwp_floor` of `vicwur_cropsyst`.
 * **Crop properties in VIC** (`vicwur_cropsyst`, option `hooks`): the daily LAI replaces the vegetation library value on crop tiles (hook `lai`); canopy evaporation of crop tiles can be handed to CropSyst (hook `canopy_evap`).
@@ -111,6 +112,7 @@ The `crop` backend reads VIC's layer moisture of the start of the day (link `vic
 ## Limitations
 
 * The repository has no CropSyst parameter files: the crop, management and rotation files come from the VIC-CropSyst package or, for a new region, from the user.
+* Where the sun does not set (inside the polar circle in summer) the day length is 0 h, as in VIC-CropSyst, so a long-day crop does not develop there.
 * `vicwur_cropsyst` builds its daily weather from a VIC case with one model step per day; for a sub-daily case give the `weather` arrays.
 * License and credits of the CropSyst components: see [License and credits](../downloads/code.md#license-and-credits) and `THIRD_PARTY_NOTICES.md`.
 * General limits: [Limits of the coupled system](../coupled/overview.md#limits).

@@ -573,7 +573,7 @@ def day_step_n(st, S, d, moist_mm, ice_mm, soil_t, icpt_m=None):
     g_before = grow
     phn, g1, ctx = dl.potential_start(phen, grow, PP, GP, st.day, d.tmax, d.tmin, d.tmin_tom, d.srad,
                                       vpd_max, et_used, d.co2, d.delta, d.gamma, d.ra, S.thick,
-                                      co2_on=S.co2_on)
+                                      co2_on=S.co2_on, day_length=d.day_length)
     ccif, n_started = 1.0, None
     if orc is not None:
         # the crop's N start_day comes before the inactive period of its process_day

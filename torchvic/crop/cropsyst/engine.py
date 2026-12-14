@@ -9,7 +9,10 @@ The order of one day, from Crop_complete (crop_cropsyst.cpp) and the land unit
                                        phenology, canopy, roots, yield, leaf water potential
   2. ET max, start_day, process_day    daily.potential: ET max on yesterday's canopy (the
      up to the transpiration call      reference ET of the PREVIOUS day, land_unit_sim.cpp:1301),
-                                       temperatures, phenology, thermal-time events, CO2, roots,
+                                       temperatures, phenology (its photoperiod factor reads the
+                                       day length of the PREVIOUS day as well: the Sun is updated
+                                       after the crop's start_day, and is 12 h on the first day),
+                                       thermal-time events, CO2, roots,
                                        canopy, attainable growth, limited potential transpiration
   3. E1/E2 root water uptake           Crop_common::process_transpiration_m (crop_common.cpp:124-200)
                                        on the layer moisture VIC passes in (state at the start of
@@ -120,6 +123,7 @@ class DayInputs(NamedTuple):
     ice: Optional[torch.Tensor] = None          # replay: [T, L] layer ice mm
     soil_t: Optional[torch.Tensor] = None       # replay: [T, L] layer temperature deg C
     doy: Optional[torch.Tensor] = None          # 0-d long day of year (orchard crops)
+    day_length: Optional[torch.Tensor] = None   # h, the Sun's day length the crop reads today (photoperiod)
 
 
 class DayTables(NamedTuple):
@@ -146,6 +150,7 @@ class DayTables(NamedTuple):
     ice: Optional[torch.Tensor] = None
     soil_t: Optional[torch.Tensor] = None
     doy: Optional[torch.Tensor] = None          # [n_day] long
+    day_length: Optional[torch.Tensor] = None   # [n_day, T] h, see day_tables
 
     @property
     def n_day(self):
@@ -259,7 +264,7 @@ def day_step(st: CropSystState, S: Static, d: DayInputs, moist_mm: Optional[torc
     vpd_max = dl.gr.vpd_max_from_rhmin(d.tmax, d.rhmin)
     phn, g1, ctx = dl.potential_start(phen, grow, PP, GP, st.day, d.tmax, d.tmin, d.tmin_tom, d.srad,
                                       vpd_max, et_used, d.co2, d.delta, d.gamma, d.ra, S.thick,
-                                      co2_on=S.co2_on)
+                                      co2_on=S.co2_on, day_length=d.day_length)
     ccif = 1.0
     if orc is not None:
         phn, g1, o, restarted, _dormant, hv_ev, ccif = oc.after_start(
@@ -588,7 +593,8 @@ def day_tables(weather: dict, sow, tile_cell, lat, lon, doy, device,
     weather: tmax, tmin [deg C], srad [W m-2 daily mean], rhmin [%], optional et_ref [mm d-1]
     (else supplied by the run each day), co2 [ppm], delta, gamma, ra; each [n_day, n_cell] or
     [n_day] (all cells). `tile_cell` [T] maps tiles to cells. lat, lon [n_cell] degrees; doy
-    [n_day]. replay: dict act_frac, lwp [n_day, T]."""
+    [n_day]. The day length of the photoperiod factor is computed from lat and doy
+    (phenology.day_length_hours). replay: dict act_frac, lwp [n_day, T]."""
     tc = torch.as_tensor(tile_cell, dtype=torch.long, device=device)
 
     def tab(name, default=None):
@@ -613,6 +619,12 @@ def day_tables(weather: dict, sow, tile_cell, lat, lon, doy, device,
     d = torch.as_tensor(doy, dtype=torch.float64).reshape(-1, 1)
     sunrise = yd.sunrise_hour(lat[None, :], lon[None, :], d).to(device=device, dtype=dtype)
     sunrise = sunrise.expand(d.shape[0], lat.shape[0])[:, tc].contiguous()
+    # Photoperiod: the crop's start_day runs before the land unit updates the Sun
+    # (VIC_land_unit_simulation.cpp:311, 316), so day k reads the length of day k-1's day of year
+    # and the first day the Sun constructor's 12 h (sun.cpp:31, 83).
+    dlen = ph.day_length_hours(lat[None, :], d).to(device=device, dtype=dtype)
+    dlen = dlen.expand(d.shape[0], lat.shape[0])
+    dlen = torch.cat([torch.full_like(dlen[:1], 12.0), dlen[:-1]], 0)[:, tc].contiguous()
     return DayTables(
         tmax=tmax, tmin=tmin, tmin_tom=tmin_tom, srad=tab("srad") * 0.0864, rhmin=tab("rhmin"),
         et_ref=None if et is None else et / 1000.0, co2=tab("co2", DEFAULT_CO2),
@@ -622,7 +634,7 @@ def day_tables(weather: dict, sow, tile_cell, lat, lon, doy, device,
         act_frac=None if replay is None else torch.as_tensor(replay["act_frac"], dtype=dtype,
                                                               device=device),
         lwp=None if replay is None else torch.as_tensor(replay["lwp"], dtype=dtype, device=device),
-        doy=torch.as_tensor(doy, dtype=torch.long, device=device).reshape(-1),
+        doy=torch.as_tensor(doy, dtype=torch.long, device=device).reshape(-1), day_length=dlen,
         **{k: (None if replay is None or replay.get(k) is None else
                torch.as_tensor(replay[k], dtype=dtype, device=device)) for k in ("moist", "ice", "soil_t")})
 
