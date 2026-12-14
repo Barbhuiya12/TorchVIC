@@ -15,16 +15,22 @@ Options
               pairs (the order of one source's edges is the order it serves
               its receivers), or params (vicwur.params.RemoteParams)
     gwm       the VIC-WUR 3.0 GWM switch
+    exact     True keeps the C mix of receiver and source cell areas
 
 State (checkpoint): the remote totals and temporaries (the temporaries hold
 the last source's values at each receiver and carry over steps in C).
 
-Ledger (m3 per day, SOURCE-cell area for every term, as C converts):
-I_ext = water taken from the source ring; Q_out = water returned to the
-ring + the part of the return that repaid receiver deficit; E_other =
-consumption at the receivers. With unequal areas the receivers' deficit
-changes (non-renewable ledger) differ from the source-area amount: that is
-the C area quirk, not a coupling error.
+Ledger (m3 per day): I_ext = water taken from the source ring; Q_out =
+water returned to the ring + the part of the return that repaid receiver
+deficit; E_other = consumption at the receivers.
+
+exact    the receiver's demand (mm over the receiver area) meets the ring
+         availability (mm over the source area) unconverted and every term
+         is booked at the SOURCE area, as C does. With unequal areas the
+         ring loses (or gains) the area ratio times what the receiver gets.
+fixed    (default) the demand is converted to the source area before the
+         division and the receiver's books are converted back, so the volume
+         the ring loses is the volume the receiver receives.
 """
 import numpy as np
 import torch
@@ -42,8 +48,8 @@ class VicWurWateruseRemoteConnector(WurConnector):
     role = 'wateruse_remote'
     flags = dict(wateruse=True, remote_with=True)
 
-    def __init__(self, edges=None, params=None, gwm=False, group=None,
-                 **config):
+    def __init__(self, edges=None, params=None, gwm=False, exact=False,
+                 group=None, **config):
         super().__init__(group=group, **config)
         if params is not None:
             src, dst = WR.edges_from_receiving(params.receiving)
@@ -66,6 +72,7 @@ class VicWurWateruseRemoteConnector(WurConnector):
             raise CouplingError('%s: duplicate edge' % self.name)
         self.group.edges = (self.src, self.dst)
         self.gwm = bool(gwm)
+        self.exact = bool(exact)
         self._check_config()
         self.outputs = (VarSpec('withdrawn_remote', 'mm', ('cell',),
                                 kind='state', grid=GRID),
@@ -94,7 +101,8 @@ class VicWurWateruseRemoteConnector(WurConnector):
         G, r = self.group, self.group.router
         if self.slot is None:
             self.slot = WR.RemoteSlot(self.plan, r, self.loc_c.st,
-                                      self.loc_c.loc, gwm=self.gwm)
+                                      self.loc_c.loc, gwm=self.gwm,
+                                      exact=self.exact)
         sl = self.slot
         if lv == 0:
             sl.begin()

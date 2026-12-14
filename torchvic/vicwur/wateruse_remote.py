@@ -37,7 +37,8 @@ The C `min` and `max` macros (vic_def.h:91-92) are `(a < b) ? a : b` and
 `(a > b) ? a : b`: a NaN in the first argument gives the second.  `cmin` and
 `cmax` reproduce them.
 
-Quirks reproduced (mode 'exact' is the only mode of this module):
+Quirks reproduced (mode 'exact'; mode 'fixed' converts every receiver term
+with the receiver area and every ring term with the source area):
   * the receiver's demand is in mm over the RECEIVER area, the source ring
     availability in mm over the SOURCE area, and the ring edit converts with
     the SOURCE area (:382-388, :460-466);
@@ -335,7 +336,7 @@ def balance_violation(b, w_src, av_src, dem_src, w_cell, a_rem, dtot_cell,
 
 
 def remote_batch(b, st, loc, deficit, ring, area, dt, nsub, uh_length,
-                 discharge, stream, efr_q=None, gwm=False):
+                 discharge, stream, efr_q=None, gwm=False, exact=True):
     """wu_remote(iCell) for every source of batch `b` at once
     (wu_remote.c:741-808).
 
@@ -351,6 +352,11 @@ def remote_batch(b, st, loc, deficit, ring, area, dt, nsub, uh_length,
     withdrawn_remote_cell, returned_cell [B] (mm, after payback),
     available_ring [B] (mm), q_w, q_r [B] m3 s-1, empty_ring_withdrawal [B]
     bool, violation [B] bool.
+
+    exact=False (VIC-WUR `fixed`): the receiver's demand (mm over the receiver
+    area) is converted to mm over the source area before the division with the
+    ring availability, and the results are converted back for the receiver's
+    books, so the volume taken from the ring is the volume the receiver gets.
     """
     S = loc.active.shape[-1]
     src, es, ed, eb = b.src, b.esrc, b.edst, b.eb
@@ -362,6 +368,10 @@ def remote_batch(b, st, loc, deficit, ring, area, dt, nsub, uh_length,
     dem_e = demand_tmp(loc.dgw[ed], loc.dsf[ed], loc.wgw[ed], loc.wsf[ed],
                        loc.wdm[ed], st.withdrawn_tremote[ed], gwm)
     dem_e = torch.where(act_e, dem_e, zero_e)
+    # receiver mm -> source mm (fixed); 1 in exact mode
+    k_rs = zero_e + 1 if exact else (area[ed] / area[es])[:, None] + zero_e
+    dem_rcv = dem_e
+    dem_e = dem_e * k_rs
     dem_pad = _pad(dem_e, b)
 
     # availability (:205-236): the whole source ring, mm over the source area
@@ -382,6 +392,10 @@ def remote_batch(b, st, loc, deficit, ring, area, dt, nsub, uh_length,
     w_cell = _seq_sum(w_src)
     r_cell = _seq_sum(r_src)
 
+    # the receiver's books are in mm over the receiver area
+    con_src = con_e
+    dem_e, w_e, ret_e, con_e = dem_rcv, w_e / k_rs, ret_e / k_rs, con_e / k_rs
+    ar_e = ar_e / k_rs
     # account (:580-617), receivers (unique rows)
     dtrem0 = st.demand_tremote[ed]
     new_dtrem = torch.where(act_e, cmax(dem_e, dtrem0), dtrem0)
@@ -411,11 +425,13 @@ def remote_batch(b, st, loc, deficit, ring, area, dt, nsub, uh_length,
     # hydrology (:376-528): deficit payback, then the ring
     gate_e = (r_cell > 0)[eb]
     deficit, moved_e, xs = payback(deficit, ret_e, ed, gate_e, act_e)
+    moved_rcv = moved_e
+    moved_e, xs = moved_e * k_rs, xs * k_rs             # source mm
     moved_pad = _pad(moved_e, b).sum(1)                 # [B, S]
     st.returned = st.returned.index_put(
         (src,), ret_src_tot - moved_pad)
     st.returned = st.returned.index_put(
-        (ed,), st.returned[ed] + moved_e)
+        (ed,), st.returned[ed] + moved_rcv)
     x_tot = _seq_sum(_pad(xs, b).sum(1))
     r_left = r_cell - x_tot
     r_left = torch.where(r_left < 0, torch.zeros_like(r_left), r_left)
@@ -434,7 +450,7 @@ def remote_batch(b, st, loc, deficit, ring, area, dt, nsub, uh_length,
         st.demand_tremote[ed], act_src, act_e)
     return dict(deficit=deficit, ring=ring, discharge=dis, stream=stm,
                 withdrawn_remote_cell=w_cell, returned_cell=r_left,
-                consumed_cell=_seq_sum(_pad(con_e, b).sum(1)),
+                consumed_cell=_seq_sum(_pad(con_src, b).sum(1)),
                 payback_cell=x_tot, returned_total_cell=r_cell,
                 available_ring=a_rem, q_w=q_w, q_r=q_r,
                 empty_ring_withdrawal=empty, violation=viol)
@@ -488,9 +504,10 @@ class RemoteSlot(object):
     The group counter is host-side (no device read); call `begin()` at the
     start of every sweep."""
 
-    def __init__(self, plan, router, st, loc, efr_q=None, gwm=False):
+    def __init__(self, plan, router, st, loc, efr_q=None, gwm=False,
+                 exact=True):
         self.plan, self.router, self.st, self.loc = plan, router, st, loc
-        self.efr_q, self.gwm = efr_q, gwm
+        self.efr_q, self.gwm, self.exact = efr_q, gwm, exact
         self.by_group = {g: i for i, g in enumerate(plan.group)}
         self.g = 0
 
@@ -508,7 +525,7 @@ class RemoteSlot(object):
         efr_q = None if self.efr_q is None else self.efr_q[b.src]
         o = remote_batch(b, self.st, self.loc, r.deficit, ring, r.area, r.dt,
                          r.nsub, r.L, r.discharge[b.src], r.stream[b.src],
-                         efr_q, self.gwm)
+                         efr_q, self.gwm, self.exact)
         r.deficit.copy_(o['deficit'])
         r.ring[phys[:, None], b.src[None, :]] = o['ring'].T
         r.discharge[b.src] = o['discharge']
