@@ -653,7 +653,21 @@ class CheckpointManager(object):
         return path
 
     def load(self, path):
-        blob = torch.load(path, map_location='cpu', weights_only=False)
+        # tensors and builtins only: loading a checkpoint someone else wrote
+        # must not run code (pickle's reduce)
+        try:
+            # the data types a connector's state may hold besides tensors and
+            # builtins (VIC's state carries its dates)
+            with torch.serialization.safe_globals(
+                    [_dt.datetime, _dt.date, _dt.timedelta]):
+                blob = torch.load(path, map_location='cpu',
+                                  weights_only=True)
+        except Exception as e:                           # noqa: BLE001
+            raise CouplingError(
+                '%s cannot be read as a checkpoint: it holds something other '
+                'than tensors and plain values, and TorchVIC does not run '
+                'code from a checkpoint file (%s: %s)'
+                % (path, type(e).__name__, str(e).splitlines()[0][:200]))
         if blob.get('format') != FORMAT:
             raise CouplingError('%s is not a coupling checkpoint' % path)
         if blob['digest'] != self.digest:
