@@ -140,3 +140,36 @@ def test_gpu_windowed_run_carries_state_in_memory():
     a = e.run(0, 16, return_state=True)
     b = e.run(16, 32, state=a['state'])
     assert torch.equal(torch.cat([a['et'], b['et']], 2), whole['et'])
+
+
+def test_forcing_noise_is_a_function_of_seed_member_cell_step():
+    # not positional: dtype, run length, member count and cell tile leave a
+    # member's value at a given (cell, step) unchanged
+    fp = ForcingPerturbation(prcp_sigma=0.5, tair_sigma=1.0, phi=0.7,
+                             spatial='cell', seed=5)
+    f64, t64 = fp.factors(4, 6, 10, torch.float64)
+    f32, _ = fp.factors(4, 6, 10, torch.float32)
+    assert torch.allclose(f32.double(), f64, rtol=1e-6)
+    fl, tl = fp.factors(4, 7, 10, torch.float64)
+    assert torch.equal(fl[:, :6], f64) and torch.equal(tl[:, :6], t64)
+    fb, _ = fp.factors(8, 6, 10, torch.float64)
+    assert torch.equal(fb[:4], f64)
+    ft, _ = fp.factors(4, 6, 6, torch.float64)
+    assert torch.equal(ft, f64[:, :, :6])
+    fm = ForcingPerturbation(prcp_sigma=0.5, phi=0.7, seed=5)
+    a, _ = fm.factors(4, 6, 1, torch.float64)
+    b, _ = fm.factors(8, 7, 1, torch.float64)
+    assert torch.equal(b[:4, :6], a)
+
+
+def test_noise_is_standard_normal_and_seed_dependent():
+    from torchvic.ensemble.perturb import _normal
+    z = _normal(123, 200, 50, 20)
+    assert abs(float(z.mean())) < 0.02 and abs(float(z.std()) - 1.0) < 0.02
+    assert not torch.equal(z, _normal(124, 200, 50, 20))
+
+
+def test_latin_hypercube_does_not_depend_on_dtype():
+    a = latin_hypercube(8, 3, seed=4, dtype=torch.float64)
+    b = latin_hypercube(8, 3, seed=4, dtype=torch.float32)
+    assert torch.allclose(b.double(), a, atol=1e-6)

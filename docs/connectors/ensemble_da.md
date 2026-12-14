@@ -163,8 +163,12 @@ described in [Study files, observations, ensembles](../guide/study.md).
 
 ### Reproducibility
 
-All draws come from a CPU `torch.Generator` seeded per call: the same seed gives the same
-members on any machine and device. The observation perturbations of the EnKF are drawn the
+All draws are made on the CPU: the same seed gives the same members on any machine and
+device. A forcing perturbation value is a function of (seed, member, cell, step) only, so it
+does not change with the dtype, the run length, the number of members or the cells passed
+(the cell index counts from the first cell). Latin-hypercube parameter sets are stratified
+over the members: they do not depend on the dtype, but a different member count is a
+different design. The observation perturbations of the EnKF are drawn the
 same way, from the `seed` of the `Assimilator`.
 
 ### Data assimilation

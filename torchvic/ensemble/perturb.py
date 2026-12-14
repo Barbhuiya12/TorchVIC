@@ -1,8 +1,12 @@
 """Seeded, reproducible perturbation generators for ensembles.
 
-Everything is drawn on the CPU from a `torch.Generator` seeded per call, so a
-seed gives the same numbers on every machine and device, and is then moved to
-the ensemble's device. A zero spread draws nothing and leaves the input
+Everything is drawn on the CPU and then moved to the ensemble's device. A
+forcing noise value is a function of (seed, member, cell, step) alone, so a
+seed gives the same member on every machine and device, in float32 and
+float64 (the draw is double precision, then cast), for a longer or shorter
+run, for a larger or smaller ensemble and for a tile of the cells (the cell
+index counts from the first cell passed). Latin-hypercube parameter sets are
+stratified over the n members, so they depend on n (and not on the dtype). A zero spread draws nothing and leaves the input
 tensors untouched (the same objects), which is what makes the zero-perturbation
 member equal the deterministic run bit for bit.
 
@@ -18,14 +22,18 @@ import torch
 def latin_hypercube(n, d, seed=0, dtype=torch.float64):
     """[n, d] Latin hypercube: each column has exactly one point in each of
     the n equal strata of [0, 1), placed at random inside its stratum, the
-    strata in an independent random order per column."""
+    strata in an independent random order per column. The strata depend on
+    n, so a different n is a different design (not a prefix of the first);
+    the dtype only rounds the result."""
+    # drawn in double precision and then cast, so the dtype of the case
+    # does not change which sample a seed gives
     g = torch.Generator().manual_seed(int(seed))
-    jitter = torch.rand(n, d, generator=g, dtype=dtype)
-    out = torch.empty(n, d, dtype=dtype)
+    jitter = torch.rand(n, d, generator=g, dtype=torch.float64)
+    out = torch.empty(n, d, dtype=torch.float64)
     for j in range(d):
         perm = torch.randperm(n, generator=g)
-        out[:, j] = (perm.to(dtype) + jitter[:, j]) / n
-    return out
+        out[:, j] = (perm.to(torch.float64) + jitter[:, j]) / n
+    return out.to(dtype)
 
 
 def sample_parameters(ranges, n, seed=0, log=(), control=None,
@@ -59,16 +67,49 @@ def sample_parameters(ranges, n, seed=0, log=(), control=None,
     return out
 
 
-def _ar1(n, steps, phi, gen, dtype):
-    """[n, steps] AR(1) unit-variance noise, lag-1 correlation phi."""
-    z = torch.randn(n, steps, generator=gen, dtype=dtype)
+_M64 = (1 << 64) - 1
+
+
+def _signed(c):
+    c &= _M64
+    return c - (1 << 64) if c >= (1 << 63) else c
+
+
+def _mix(x):
+    """splitmix64 finaliser on an int64 tensor (wrap-around arithmetic)."""
+    def shr(v, k):               # logical shift on a signed tensor
+        return (v >> k) & ((1 << (64 - k)) - 1)
+    x = x + _signed(0x9E3779B97F4A7C15)
+    x = (x ^ shr(x, 30)) * _signed(0xBF58476D1CE4E5B9)
+    x = (x ^ shr(x, 27)) * _signed(0x94D049BB133111EB)
+    return x ^ shr(x, 31)
+
+
+def _normal(key, n, ncell, steps):
+    """[n, ncell, steps] float64 N(0, 1), each value a function of
+    (key, member, cell, step) only: integer hashing, then the inverse normal
+    CDF. It does not depend on the number of members, cells or steps drawn,
+    nor on the dtype or the device."""
+    m = torch.arange(n, dtype=torch.int64).view(n, 1, 1)
+    c = torch.arange(ncell, dtype=torch.int64).view(1, ncell, 1)
+    t = torch.arange(steps, dtype=torch.int64).view(1, 1, steps)
+    h = _mix(_mix(_mix(_mix(torch.tensor(_signed(key), dtype=torch.int64)) + m)
+                  + c) + t)
+    k = (h >> 11) & ((1 << 53) - 1)
+    u = (k.to(torch.float64) + 0.5) / float(1 << 53)       # in (0, 1)
+    return math.sqrt(2.0) * torch.erfinv(2.0 * u - 1.0)
+
+
+def _ar1(n, ncell, steps, phi, key):
+    """[n, ncell, steps] AR(1) unit-variance noise, lag-1 correlation phi."""
+    z = _normal(key, n, ncell, steps)
     if phi == 0.0:
         return z
     s = math.sqrt(1.0 - phi * phi)
     out = torch.empty_like(z)
-    out[:, 0] = z[:, 0]
+    out[..., 0] = z[..., 0]
     for t in range(1, steps):
-        out[:, t] = phi * out[:, t - 1] + s * z[:, t]
+        out[..., t] = phi * out[..., t - 1] + s * z[..., t]
     return out
 
 
@@ -99,13 +140,14 @@ class ForcingPerturbation(object):
         self.control, self.seed = bool(control), int(seed)
 
     def _noise(self, which, n, steps, ncell, dtype):
-        gen = torch.Generator().manual_seed(self.seed * 1000003 + which)
+        key = self.seed * 1000003 + which
         if self.spatial == 'member':
-            z = _ar1(n, steps, self.phi, gen, dtype)          # [n, T]
-            z = z.unsqueeze(-1)                               # [n, T, 1]
+            z = _ar1(n, 1, steps, self.phi, key)              # [n, 1, T]
+            z = z.permute(0, 2, 1)                            # [n, T, 1]
         else:
-            z = _ar1(n * ncell, steps, self.phi, gen, dtype)  # [n*C, T]
-            z = z.reshape(n, ncell, steps).permute(0, 2, 1)   # [n, T, C]
+            z = _ar1(n, ncell, steps, self.phi, key)          # [n, C, T]
+            z = z.permute(0, 2, 1)                            # [n, T, C]
+        z = z.to(dtype)
         if self.control:
             z = z.clone()
             z[0] = 0.0
