@@ -55,7 +55,8 @@
                               # VIC-WUR 3.0's state file holds, reset the
                               # rest as a new run started there
     output:
-      dir: results            # history, ledger.csv, ledger.json
+      dir: results            # history, ledger.csv, coupled.csv,
+                              # transfers.csv, run_report.json
       history: true           # the VIC global file's OUTFILE streams
       ledger: true
 

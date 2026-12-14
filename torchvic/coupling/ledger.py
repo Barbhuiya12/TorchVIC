@@ -276,14 +276,79 @@ class Ledger(object):
         self.coupled = list(blob['coupled'])
         self.warnings = list(blob.get('warnings', []))
 
+    #: the fixed leading columns of ledger.csv (later columns: the group
+    #: exchange terms, the element-wise check, then every `detail_*` a
+    #: connector reported)
+    MODULE_COLUMNS = ['module', 't0', 't1', 'P', 'I_ext', 'ET', 'Q_out',
+                      'E_other', 'dS', 'closure', 'residual', 'tolerance',
+                      'ok']
+    EXCHANGE_COLUMNS = ['X_out_Q', 'X_in_Q', 'X_in_E', 'X_dup']
+    #: the element-wise check of a module that reports per-element terms
+    #: (empty for the others): the worst element, its residual and its
+    #: tolerance in mm
+    CELL_COLUMNS = ['cell_worst', 'cell_residual_mm', 'cell_tolerance_mm']
+
+    @staticmethod
+    def _write_rows(path, rows, lead):
+        """CSV of dict `rows`: the columns `lead`, then any other key in the
+        order first seen; a missing value is empty. A key that holds a dict,
+        list or tuple in any row is left out, so that no column mixes
+        scalars with the repr of a container."""
+        nested = {k for r in rows for k, v in r.items()
+                  if isinstance(v, (dict, list, tuple))}
+        keys = list(lead)
+        for r in rows:
+            for k in r:
+                if k not in keys and k not in nested:
+                    keys.append(k)
+        with open(path, 'w', newline='') as fh:
+            w = csv.DictWriter(fh, fieldnames=keys, restval='',
+                               extrasaction='ignore')
+            w.writeheader()
+            w.writerows(rows)
+        return path
+
+    @staticmethod
+    def _flat(row):
+        """`row` with its element-wise check ({'worst', 'residual_mm',
+        'tolerance_mm'}, or None) spread over the CELL_COLUMNS."""
+        flat = {k: v for k, v in row.items() if k != 'cell'}
+        cell = row.get('cell')
+        if cell is not None:
+            flat.update(cell_worst=cell['worst'],
+                        cell_residual_mm=cell['residual_mm'],
+                        cell_tolerance_mm=cell['tolerance_mm'])
+        return flat
+
     def write_csv(self, path):
         """The module balance rows as CSV (one row per module and
-        interval)."""
-        keys = ['module', 't0', 't1', 'P', 'I_ext', 'ET', 'Q_out', 'E_other',
-                'dS', 'closure', 'residual', 'tolerance', 'ok']
-        with open(path, 'w', newline='') as fh:
-            w = csv.writer(fh)
-            w.writerow(keys)
-            for r in self.balances:
-                w.writerow([r[k] for k in keys])
-        return path
+        interval): the balance terms, the group exchange terms (X_out_Q,
+        X_in_Q, X_in_E, X_dup), the element-wise check (cell_worst,
+        cell_residual_mm, cell_tolerance_mm; empty for a module without
+        per-element terms) and the connectors' `detail_*` values."""
+        return self._write_rows(
+            path, [self._flat(r) for r in self.balances],
+            self.MODULE_COLUMNS + self.EXCHANGE_COLUMNS + self.CELL_COLUMNS)
+
+    def write_coupled_csv(self, path):
+        """The coupled-domain rows as CSV (one row per checked interval):
+        the residual R_c and its tolerance, the water sent
+        (`internal_sent`) and delivered (`internal_delivered`) between the
+        modules, the change of the water held in the exchange buffers
+        (`dS_buffers`), and the boundary terms. A run with no coupled row
+        writes the header only."""
+        return self._write_rows(
+            path, self.coupled,
+            ['t0', 't1', 'residual', 'tolerance', 'ok', 'P', 'ET', 'dS',
+             'Q_boundary', 'I_boundary', 'E_boundary', 'closure',
+             'duplicate', 'internal_group', 'internal_sent',
+             'internal_delivered', 'dS_buffers'])
+
+    def write_transfers_csv(self, path):
+        """Every transfer leg between modules as CSV (source, destination,
+        quantity, amount in m3, interval, 'sent' or 'delivered'). A run
+        with no transfer writes the header only."""
+        return self._write_rows(
+            path, self.transfers,
+            ['source', 'destination', 'quantity', 'leg', 'amount', 'units',
+             'location', 't0', 't1', 'internal'])
