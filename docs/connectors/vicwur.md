@@ -176,7 +176,7 @@ modes. There is no single configuration key: the mode is set by the `mode`
 argument of
 `torchvic.coupling.connectors.vicwur_setup.modules(global_path, case, ...)`
 (`'fixed'` or `'exact'`), which builds the module blocks from a VIC-WUR global
-file, or per connector (for example `exact` on `vicwur_dams` and `vicwur_efr`,
+file, or per connector (for example `exact` on `vicwur_dams`, `vicwur_efr` and `vicwur_wateruse_remote`,
 `mode` on `vicwur_landuse` and on `groundwater` with the `vicwur3` profile).
 
 * **`fixed`** (default). Corrects the upstream defects listed in the table
@@ -194,6 +194,7 @@ Defects corrected in `fixed` mode:
 | dam demand uses the dam cell's area for every service cell and a calendar-indexed month count | the service cell's area and a month-aligned step count |
 | the fcanopy share of rain is lost as throughfall on a leafless vegetated tile | the rain passes and water is conserved |
 | a losing river's aquifer exchange is added to the cell's inflow whatever the river holds, so routed discharge can go negative | solved in the routing sweep (slot `river_exchange`), taken from the water in the reach; see [Groundwater](groundwater.md) |
+| remote water use compares the receiver's demand (mm over the receiver area) with the ring availability (mm over the source area) and edits the ring with the source area, so the ring loses the source/receiver area ratio times the volume the receiver gets | the demand is converted to the source area before the division and the receiver's books are converted back: the ring loses the volume the receiver receives |
 
 Not corrected in `fixed` mode: the local dams. A fraction of the cell's runoff
 enters the local dams' storage (`inflow_frac`) while the whole runoff is still

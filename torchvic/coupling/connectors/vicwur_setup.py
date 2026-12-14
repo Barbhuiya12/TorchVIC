@@ -329,7 +329,8 @@ def modules(global_path, case, group='vicwur', nsteps=None, device='cpu',
                 soil=dict(resid_mm=soil['resid'][:, -1] * soil['depth'][:, -1]
                           * 1000.), gwm=gwm, **G)
         if _gb(g, 'REMOTE_WITHDRAWAL'):
-            mods['vicwur_wateruse_remote'] = dict(params=inp.remote, **G)
+            mods['vicwur_wateruse_remote'] = dict(
+                params=inp.remote, exact=(mode == 'exact'), **G)
         if _gb(g, 'NONRENEWABLE_WITHDRAWAL'):
             mods['vicwur_nonrenew'] = dict(limit=nonrenew_limit(g), gwm=gwm,
                                            **G)

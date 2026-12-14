@@ -190,7 +190,7 @@ def module_cfgs(use=NAMES, group='tv21a'):
         gw_frac={'series': f['gw_frac'].tolist()},
         cons_frac={'series': f['cons_frac'].tolist()},
         soil=dict(resid_mm=[30.0] * N), group=group)
-    cfg['vicwur_wateruse_remote'] = dict(edges=EDGES, group=group)
+    cfg['vicwur_wateruse_remote'] = dict(edges=EDGES, exact=True, group=group)
     cfg['vicwur_nonrenew'] = dict(group=group)
     cfg['vicwur_efr'] = dict(
         discharge=0.5, baseflow=0.2,
