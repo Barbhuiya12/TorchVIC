@@ -31,7 +31,7 @@ All connector inputs are `state` variables: a value sampled at the step. Mass is
 | `wind` | per cell; default from `met` | m s-1 | wind speed |
 | `sw` | per cell; default from `met` | W m-2 | incoming shortwave radiation |
 | `t_runoff` | per cell; default from `t_runoff` in the configuration | C | temperature of the runoff (default: air temperature, floored at 0 C) |
-| `inject_temp` | per site | C | temperature of the injected water |
+| `inject_temp` | per site | C | temperature of the injected water; default: the air temperature of the site's cell, floored at 0 C (the default of runoff without `t_runoff`) |
 
 The `met` variables, `t_runoff` and `inject_temp` exist only when `temperature` is configured. Air temperature, vapour pressure, wind speed and shortwave radiation are variables of the VIC forcing. The connector takes them from input connections or from constants set under `met`. The module contains no loading or forcing data: loads, forcing and the runoff temperature are inputs, and the example configuration sets them to constants.
 
@@ -155,6 +155,8 @@ T(t) = Te + (T0 - Te) exp(-kT t),    kT = K_ref / (rho cp h)
 with `T0` the temperature of the runoff (argument `t_runoff`, by default the air temperature) and `K_ref` a constant reference exchange coefficient that replaces `K` in the rate. The parameters `depth` (the mean depth `h`), `k_ref` (`K_ref`, 30 W m-2 K-1 by default), `albedo` and `shade` are the keys of the `temperature` dictionary given to `WaterQuality`.
 
 The solution is linear in `(T0, Te)`, so two routers carry it: the heat of the runoff, with the kernel `UH exp(-kT l dt)`, and the heat taken from the atmosphere, with the kernel `UH (1 - exp(-kT l dt))`. The temperature at a node is `T = (H1 + H2) / Q`, with `H1` and `H2` the heat fluxes that arrive through the two routers. The heat gained from the atmosphere at each node is returned by `atmosphere_heat()`.
+
+Injected water (`inject_temp`, and the release of the reservoirs in a combined sweep) relaxes in the same way: its heat `V T_inj` enters the first router and `V Te`, with `Te` the equilibrium temperature of the cell of the injection site at the step of the injection, enters the second, so that it arrives at `Te + (T_inj - Te) exp(-kT t)`. Water injected at the equilibrium temperature keeps it. `site_cells` is therefore needed whenever sites are used with `temperature`.
 
 ### Comparison with RBM
 

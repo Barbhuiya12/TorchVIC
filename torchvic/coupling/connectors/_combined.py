@@ -27,7 +27,9 @@ so mass (and heat, m3 K) is conserved: the store identity
     M_store = removed - released - supplied - decayed
 holds to rounding and is exposed (`store_residual`). Evaporation removes
 water only (the mass stays, concentrating the store); there is no heat
-exchange with the atmosphere in the dam, and the initial storage is clean
+exchange with the atmosphere in the dam (the released water relaxes to
+the equilibrium temperature of the dam's cell once it is in the river, as
+any injected water), and the initial storage is clean
 (zero mass, zero heat). A dam not yet built passes mass through like water.
 """
 import torch
@@ -106,6 +108,7 @@ class ReservoirQuality(WaterQuality):
             # a dam not yet built passes the water only: its mass stays in
             # the river untouched
             take_m = take
+            on = None
             if g is not None:
                 on = torch.ones(n, dtype=self.dtype, device=self.dev)
                 on = on.index_copy(0, pos, (res.ctl.index_select(0, ix)[:, 3]
@@ -162,9 +165,14 @@ class ReservoirQuality(WaterQuality):
                 self._put(i, li, sid, m)
             if self.temp is not None:
                 m = m_put[self.cn]
-                if inject_temp is not None and inj_w is not None:
-                    m = m + inj_w * inject_temp[sid].clamp(min=0)
+                if inj_w is not None:
+                    m = m + inj_w * self._t_injected(inject_temp)[sid]
                 self._put(self.cn, li, sid, m)
+                # all water put at the sites (injections and the dams'
+                # releases) relaxes to Te of the site's cell on its way down;
+                # a dam not yet built takes no heat, so it puts none either
+                wp = put if on is None else put * on
+                self._put(self.cn + 1, li, sid, wp * self._te_at_sites()[sid])
 
     def _store_step(self, g, pos, ix, S_old, I, removed, m_put):
         """Well-mixed store of the dams of one level; returns m_put with the
