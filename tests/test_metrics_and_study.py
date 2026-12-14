@@ -120,3 +120,50 @@ def test_the_study_file_overrides_reach_the_case(tmp_path):
         bad.write_text(open(path).read().replace('[nse, kge, rmse]',
                                                  '[nash]'))
         config.load(str(bad))
+
+
+def test_a_series_with_no_finite_observation_scores_nan():
+    """Nothing was compared with the simulation, so there is no score. The
+    sums of squares of an empty comparison are both zero, which used to
+    read as NSE 1 and MSE 0, a perfect score."""
+    sim = torch.ones(5, 1, dtype=D)
+    none = torch.full((5, 1), float('nan'), dtype=D)
+    for name in sorted(metrics.METRICS):
+        v = metrics.score(name, sim, none)
+        assert torch.isnan(v).all(), '%s scored %s with no observation' \
+            % (name, v.tolist())
+    # an observation that is infinite is no observation either
+    assert torch.isnan(metrics.nse(sim, torch.full_like(sim, float('inf')))).all()
+
+
+def test_an_empty_column_is_nan_and_its_neighbour_is_still_scored():
+    obs = torch.stack([_series(), _series(seed=2)], dim=1)
+    sim = obs * 1.2
+    obs[:, 1] = float('nan')
+    for name in sorted(metrics.METRICS):
+        v = metrics.score(name, sim, obs)
+        assert v.shape == (2,)
+        assert torch.isfinite(v[0]), name
+        assert torch.isnan(v[1]), name
+    # the empty column leaves the gradient of the scored one finite
+    s = sim.clone().requires_grad_(True)
+    metrics.kge(s, obs)[0].backward()
+    assert torch.isfinite(s.grad).all()
+
+
+def test_a_study_whose_observation_misses_the_run_window_reports_nan(tmp_path):
+    path, _ = _study_file(tmp_path)
+    (tmp_path / 'late.csv').write_text(
+        'date,runoff\n2001-01-01,1.0\n2001-01-02,2.0\n2001-01-03,3.0\n')
+    text = open(path).read().replace(
+        'runoff: {file: obs_runoff.txt}',
+        'runoff: {file: late.csv, freq: daily}')
+    p2 = tmp_path / 'late.yaml'
+    p2.write_text(text)
+    msgs = []
+    with pytest.warns(UserWarning, match='no finite value'):
+        st = config.load(str(p2), log=msgs.append)
+    rep = st.report(st.case.run())
+    assert all(v != v for v in rep['runoff'].values()), rep['runoff']
+    # the observation that does overlap is still scored
+    assert abs(rep['baseflow']['nse'] - 1.0) < 1e-9

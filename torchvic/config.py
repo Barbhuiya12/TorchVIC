@@ -38,6 +38,7 @@ import csv
 import datetime as _dt
 import json
 import os
+import warnings
 
 import numpy as np
 import torch
@@ -419,6 +420,19 @@ class Study(object):
                                   date_format=spec.get('date_format')),
                 freq=spec.get('freq', 'step'), cells=spec.get('cells', 'mean'),
                 agg=spec.get('agg'))
+        for name, ob in self.observations.items():
+            n_obs = int(ob.values.numel())
+            n_fin = int(torch.isfinite(ob.values).sum())
+            if n_fin == 0:
+                warnings.warn(
+                    'observation %r has no finite value inside the run window '
+                    '(%d %s): check its dates, its date_format and the '
+                    'run window; every metric of it will be NaN'
+                    % (name, n_obs, 'days' if ob.freq == 'daily' else 'steps'),
+                    UserWarning, stacklevel=2)
+            elif n_fin < n_obs:
+                say('observation %s: %d of %d values in the run window are '
+                    'finite' % (name, n_fin, n_obs))
         rep = dict(cfg.get('report') or {})
         names = rep.get('metrics', ['kge'])
         self.metrics = [names] if isinstance(names, str) else list(names)
