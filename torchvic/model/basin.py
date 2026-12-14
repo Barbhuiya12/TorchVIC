@@ -746,10 +746,20 @@ def _cell_sums_(plain, snowc, cv, start, mask, n_tiles, lane_cell):
 _cell_sums = fusion.region(_cell_sums_)
 
 
+def _snow_season(doy):
+    """(north, south): whether VIC's `day_in_year` `doy` lies in the
+    MELTING season of the northern and of the southern hemisphere
+    (solve_snow.c:359-366). North is `doy > 60 && doy < 273`, south is
+    `doy < 60 || doy > 273`: days 60 and 273 are in neither, so the
+    southern season is not the complement of the northern one."""
+    return (60.0 < doy < 273.0), (doy < 60.0 or doy > 273.0)
+
+
 def _fill_lanes(srcs, dsts, t, lane_cell, season_t, season_buf):
     """The graph's step inputs at device step index `t`: each [time, cell]
     forcing field's row t at the lanes into its buffer (the gather the
-    host made per field), and the season flag. Eager (a compiled region
+    host made per field), and the season flags (northern, southern; see
+    `_snow_season`). Eager (a compiled region
     would be compiled again for every window length): one gather per
     field from the flattened field, at one index computed once."""
     n = int(srcs[0].shape[1]) if srcs else 0
@@ -4203,13 +4213,17 @@ def simulate(batch, atm, p, soil_params,
                 while north.dim() < melting.dim():
                     north = north.unsqueeze(-1)
                 north = north.expand_as(melting)
-            # ~1 March to ~1 October north of the equator, the complement
-            # south of it.
+            # ~1 March to ~1 October north of the equator, outside it south
+            # of the equator; days 60 and 273 are in neither season
+            # (solve_snow.c:359-366), so the south is not the complement.
             if graphsafe.ACTIVE and _season_buf is not None:
                 # in a graph the date is the step's buffer, not a Python value
-                season = torch.where(_season_buf, north, ~north)
+                season = torch.where(north, _season_buf[0], _season_buf[1])
             else:
-                season = north if (60.0 < doy < 273.0) else ~north
+                _in_north, _in_south = _snow_season(doy)
+                season = (north if _in_north
+                          else ~north if _in_south
+                          else torch.zeros_like(north))
             isothermal = (new_state['cold_content'] >= 0.0
                           if 'cold_content' in new_state
                           else new_state['surf_temp'] >= 0.0)
@@ -9239,7 +9253,7 @@ def simulate(batch, atm, p, soil_params,
             return (float(batch.day_of_year[t_])
                     if hasattr(batch, 'day_of_year')
                     else float(batch.dates[t_].timetuple().tm_yday))
-        _season_t = torch.tensor([60.0 < _doy_of(t_) < 273.0
+        _season_t = torch.tensor([_snow_season(_doy_of(t_))
                                   for t_ in range(nt)], dtype=torch.bool,
                                  device=device)
 
@@ -9338,7 +9352,7 @@ def simulate(batch, atm, p, soil_params,
         seen = (torch.zeros(1, dtype=torch.long, device=device)
                 if GRAPH_SNOW_ADAPT and not defer_day_check else None)
         modes = dict(snow_any=True)
-        _season_buf = torch.zeros((), dtype=torch.bool, device=device)
+        _season_buf = torch.zeros(2, dtype=torch.bool, device=device)
         redo_bits = {}
         graphs = {}
         _chk_seen = set()
