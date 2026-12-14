@@ -52,11 +52,18 @@ state back; commit() makes the proposal's heads the accepted ones. A step
 that does not converge raises ComputeError and nothing changes.
 
 Water balance (m3 over the interval, docs/WATER_ACCOUNTING.md):
-    I_ext  = recharge + general-head inflow
+    I_ext  = recharge delivered (the engine's RCH row plus the recharge a
+             column with no active cell could not take) + general-head
+             inflow
     ET     = groundwater evapotranspiration (EVT)
     Q_out  = pumping delivered + discharge to rivers (net, signed) +
              general-head outflow
-    dS     = change of the aquifer storage (the engine's STO budget terms)
+    E_other= the water the dry cells keep out of the engine's budget: the
+             recharge a column with no active cell could not take + the
+             water the cells that dried in the interval held above their
+             bottom (0 when no cell is dry)
+    dS     = the engine's STO budget terms less the dried storage, i.e. the
+             storage change of the heads
     closure= the engine's own budget discrepancy (the solver's convergence
              error); `validate` bounds it by `max_discrepancy_pct`
 The independent check of dS against the head change is in the tests.
@@ -434,6 +441,24 @@ class GroundwaterConnector(Connector):
         h0 = top - dtw
         if 'head0' in q:
             h0 = _field(q['head0'], 'head0', lat, lon, None, bd, True)
+        # a convertible cell whose head is at or below its bottom goes dry
+        # in the first step and never takes recharge again (no rewetting)
+        above = h0 - (top - thick)
+        dead = above <= 0.0
+        if dead.all():
+            raise CouplingError(
+                'groundwater: every cell starts with its head at or below '
+                'the aquifer bottom (head0 - bottom: %.4g to %.4g m), so '
+                'the aquifer is dry for the whole run (no rewetting); '
+                'check head0 or depth_to_water against the thickness'
+                % (above.min(), above.max()))
+        if dead.any():
+            context.say(
+                'groundwater: %d of %d cells start with their head at or '
+                'below the aquifer bottom (%.4g m below at the lowest); '
+                'they are dry for the whole run (no rewetting) and the '
+                'recharge they receive is booked as E_other (ledger detail '
+                'recharge_dropped)' % (int(dead.sum()), n, -above.min()))
         # head closure 1e-8 m: the storage flow is Sy A dh / dt, so a head
         # error of dvclose is a relative budget error of dvclose / dh (1e-6 m
         # on a 3 cm step is 3e-3 %); rclose 1e-2 m3/d is above the round-off
@@ -599,24 +624,42 @@ class GroundwaterConnector(Connector):
         # the engine's own discrepancy (rate in - rate out), over the step
         closure = (t_in - t_out) * dtd
         throughput = (t_in + t_out) * dtd
+        # water the dry cells keep out of the engine's budget (the standard
+        # formulation drops a cell that dries for the rest of the run): the
+        # recharge it was handed and could not apply, and the volume the
+        # cells that dried held above their bottom
+        dry = res.dry
         vec = torch.stack([q_rch, q_ghb_in, q_ghb_out, q_et, dS, pump_tot,
                            disc_tot, closure, throughput, riv_in, riv_out,
                            req_eff.sum() if req_eff is not None else z,
-                           (req.sum() if req is not None else z)])
+                           (req.sum() if req is not None else z),
+                           dry['recharge'] * dtd, dry['storage'],
+                           dry['cells']])
         # the terms stay on the device: the runtime brings them to the
         # host with the rest of the step's ledger (one copy)
         (v_rch, v_gi, v_go, v_et, v_dS, v_pump, v_disc, v_clo, v_thr,
-         v_ri, v_ro, v_reqeff, v_req) = vec.unbind(0)
+         v_ri, v_ro, v_reqeff, v_req, v_rdrop, v_sdry,
+         v_ndry) = vec.unbind(0)
         pct = torch.where(v_thr != 0, 100.0 * v_clo / (0.5 * v_thr),
                           torch.zeros_like(v_thr))
+        # I_ext is the recharge delivered, whether or not a cell could take
+        # it; the part a dry column could not take and the storage of the
+        # cells that dried leave as E_other, and dS is the storage change of
+        # the heads. The residual is unchanged (the extra I_ext cancels
+        # against E_other, the dried storage against dS), the loss is named.
+        # The magnitude of these terms is part of the tolerance scale: on the
+        # step that dries the last cell the engine's own throughput is zero.
         bal = Balance(
-            I_ext=v_rch + v_gi, ET=v_et, Q_out=v_pump + v_disc + v_go,
-            dS=v_dS, closure=v_clo, n_terms=max(8 * n, 1), scale=v_thr.abs(),
+            I_ext=v_rch + v_rdrop + v_gi, ET=v_et,
+            Q_out=v_pump + v_disc + v_go, E_other=v_rdrop + v_sdry,
+            dS=v_dS - v_sdry, closure=v_clo, n_terms=max(8 * n, 1),
+            scale=v_thr.abs() + 2.0 * (v_rdrop.abs() + v_sdry.abs()),
             detail=dict(recharge=v_rch, pumping=v_pump, discharge=v_disc,
                         river_in=v_ri, river_out=v_ro, ghb_in=v_gi,
                         ghb_out=v_go, pumping_request=v_req,
                         pumping_capped=v_req - v_reqeff,
-                        discrepancy_pct=pct))
+                        discrepancy_pct=pct, dry_cells=v_ndry,
+                        recharge_dropped=v_rdrop, storage_dried=v_sdry))
         hn = new['h'][0].reshape(-1)[self._flat]
         wet = hn > m.hdry * 0.5
         head = torch.where(wet, hn, self.bot)
@@ -683,6 +726,19 @@ class GroundwaterConnector(Connector):
         if 'solver' in blob:
             self.model.load_solver_state(blob['solver'])
         self.t = blob['t']
+
+    def finalize(self, context):
+        m = self.model
+        if m is None:
+            return
+        nd = int(((m.ibound == 0) & m.idomain).sum())
+        if nd:
+            context.say(
+                'groundwater: %d of %d cells are dry at the end of the run '
+                '(no rewetting); the recharge they could not take and the '
+                'water they held when they dried are booked as E_other '
+                '(ledger detail recharge_dropped, storage_dried)'
+                % (nd, self.n))
 
 
 # ---------------------------------------------------------------------------

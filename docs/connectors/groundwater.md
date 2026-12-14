@@ -164,6 +164,14 @@ MODFLOW 6 rewets cells in node order within one pass, so a cell rewetted earlier
 neighbours, which a parallel solver would not reproduce exactly. PERCHED, the Newton formulation and
 upstream weighting are not supported either.
 
+As in MODFLOW 6, a cell that is dry takes no part in the budget: it receives no recharge (RCH goes to the
+highest active cell of a column, and none is left when every cell of the column is dry), and the water it held
+above its bottom when it dried leaves with it, because every storage term is zero for an inactive cell. The
+engine budget (and its discrepancy) is not changed, since it is the MODFLOW 6 budget. `StepResult.dry` (device
+tensors; `dry_report()` gives floats) reports what the budget leaves out: `cells` (dry at the end of the step),
+`new` (dried in the step), `recharge` (rate, m3/d, handed to columns with no active cell) and `storage` (m3 the
+cells that dried in the step held; the heads-based storage change is the budget storage change minus it).
+
 ### Solver closure
 
 The closure is `outer_dvclose` (m), `inner_dvclose` (m) and `inner_rclose` (m3 d-1). Four sets are in use:
@@ -326,14 +334,25 @@ no solver state, still load.
 ### Ledger
 
 The module balance follows [Water accounting](../WATER_ACCOUNTING.md). Per interval, in m3: `I_ext` =
-recharge + general-head inflow; `ET` = groundwater ET; `Q_out` = pumping + net discharge + general-head
-outflow; `dS` = the engine's storage terms (STO-SS and STO-SY); `closure` = the engine's own budget
-discrepancy (the solver's convergence error, as VIC declares its water error). The module row therefore
-closes by construction. Three checks stand apart from it: `validate` bounds the discrepancy
+the recharge delivered + general-head inflow; `ET` = groundwater ET; `Q_out` = pumping + net discharge +
+general-head outflow; `E_other` = the water dry cells keep out of the engine's budget (below); `dS` = the
+engine's storage terms (STO-SS and STO-SY) less that stored water, i.e. the storage change of the heads;
+`closure` = the engine's own budget discrepancy (the solver's convergence error, as VIC declares its water
+error). The module row therefore closes by construction.
+
+`E_other` is the recharge that reached a cell with no active cell in its column (`detail_recharge_dropped`) plus
+the water the cells that dried in the interval held above their bottom (`detail_storage_dried`). Both are lost
+to the coupled system, as in MODFLOW 6, but they are booked: the delivered recharge stays in `I_ext`, so it
+agrees with what VIC sent, and a run whose aquifer dries shows the loss in `E_other` and the number of dry cells in
+`detail_dry_cells`. Without dry cells `E_other` is 0 and the rows are unchanged. The log names the number of
+cells that start with `head0` at or below their bottom (they are dry from the first step), and a run that
+starts with no cell above its bottom is refused: a `depth_to_water` deeper than `thickness` (the defaults are
+5 m and 50 m) is a data error. Three checks stand apart from it: `validate` bounds the discrepancy
 (`max_discrepancy_pct`, default 1e-4 %); the tests compare `dS` with the storage change formed from the
 heads (Sy x area x dh); and the coupled row (sent = delivered across VIC -> aquifer -> consumer) is
 independent of both. Per-interval ledger rows carry the `detail_*` terms recharge, pumping, discharge,
-river_in, river_out, ghb_in, ghb_out, pumping_request, pumping_capped and discrepancy_pct.
+river_in, river_out, ghb_in, ghb_out, pumping_request, pumping_capped, discrepancy_pct, dry_cells,
+recharge_dropped and storage_dried.
 
 ### Parameters
 
@@ -405,6 +424,11 @@ Unless stated otherwise, these are the limits of the default profile.
   supported. The engine supports several layers; the connector sets one unconfined layer.
 * The engine does not support rewetting, PERCHED or the Newton formulation of MODFLOW 6. It supports GHB and
   CHD boundaries, which the connector does not set (its general-head ledger terms are zero).
+* A cell that dries stays dry for the rest of the run, takes no recharge and its stored water is lost
+  (as MODFLOW 6's standard formulation). The recharge VIC sent to a dry cell is not returned to the river: it is
+  booked as `E_other`, so in a run whose aquifer dries the coupled system loses that water. A thin aquifer or
+  a `head0` below the bottom makes this large; look at `E_other` and `detail_dry_cells` of the groundwater
+  rows. The exported `head` of a dry cell is its bottom (`water_table_depth` the full thickness).
 * Recharge inside a VIC exchange window is flat (the window total is spread evenly); daily recharge needs
   `window_days: 1` or `exchange: day`.
 * The `routing` connector exports no channel stage, so `river_stage` has no producer among the connectors
@@ -435,6 +459,11 @@ The engine is checked against MODFLOW 6 6.7.0 and against analytic solutions in 
     * agreement between the two preconditioners, between CPU and GPU, and between CUDA-graph and eager execution;
     * the lat/lon geometry and the DISU export;
     * the closure sets of [Solver closure](#solver-closure): the documented values are the ones in the code (the `GroundwaterModel` signature, the connector's model, the `vicwur3` literal), and the heads of the lat/lon case under the four sets agree to 1e-9 m.
+* `tests/test_groundwater_dry_cells.py` checks the dry-cell terms: the engine reports the recharge a dry column
+  cannot take and the stored water of a cell that dries (heads-based storage change = budget change - dried
+  storage), and the connector books them as `E_other` with `dS` equal to the storage change of the heads, the
+  module and coupled rows closing; a run with no dry cell has `E_other` = 0; `head0` below the bottom everywhere is
+  refused and below it in some cells is announced.
 * `tests/test_coupling_groundwater.py` checks ledger conservation, the baseflow rule, pumping limits, river exchange and ET, restart, failed steps, and VIC with groundwater on VIC's Stehekin sample.
 * The `river_exchange` slot of the `vicwur3` profile is tested in `tests/test_river_exchange.py`.
 

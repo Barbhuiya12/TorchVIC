@@ -11,7 +11,10 @@ references are to MODFLOW 6.7.0, ``src/Model/...``):
   (default) or VARIABLECV without DEWATERED (``vcond``). PERCHED and
   rewetting are not supported; a convertible cell whose head falls to its
   bottom goes dry for the rest of the run as in ``sgwf_npf_wetdry``
-  (checked at every outer iteration).
+  (checked at every outer iteration). As in MODFLOW 6 a dry cell takes no
+  recharge and the water it held above its bottom when it dried is in no
+  budget term; ``StepResult.dry`` reports both (the budget itself is as
+  MODFLOW 6 writes it).
 * STO: specific storage (default formulation, iorig_ss=0, iconf_ss=0, or
   STORAGECOEFFICIENT) and specific yield for convertible cells
   (GwfStorageUtils.f90 SsTerms/SyTerms, saturation with satomega 0).
@@ -55,6 +58,8 @@ class StepResult:
     budget: dict = field(default_factory=dict)
     #: per-entry flows into the aquifer for list packages, L3/T
     flows: dict = field(default_factory=dict)
+    #: dry-cell terms as 0-d device tensors (see GroundwaterModel._dry_terms)
+    dry: dict = field(default_factory=dict)
 
     def rates(self):
         """Budget as python floats {package: (in, out)} (one host sync)."""
@@ -68,6 +73,21 @@ class StepResult:
     def volumes(self):
         return {k: (a * self.dt, b * self.dt)
                 for k, (a, b) in self.rates().items()}
+
+    def dry_report(self):
+        """The water that dry cells keep out of the budget, as python floats
+        (one host sync): ``cells`` dry at the end of the step, ``new`` cells
+        that dried during it, ``recharge`` the recharge rate (L3/T) handed to
+        columns with no active cell left, ``storage`` the volume (L3) the
+        cells that dried during the step held above their bottom."""
+        if not self.dry:
+            return {}
+        keys = list(self.dry)
+        v = torch.stack([self.dry[k] for k in keys]).cpu()
+        out = {k: float(v[i]) for i, k in enumerate(keys)}
+        for k in ('cells', 'new'):
+            out[k] = int(out[k])
+        return out
 
     def discrepancy(self):
         """(total in - total out, percent discrepancy) as MODFLOW 6."""
@@ -162,6 +182,8 @@ class GroundwaterModel:
         self.cly1, self.cly2, self.wy = t(grid.cly1), t(grid.cly2), t(grid.wy)
         self.idomain = torch.as_tensor(grid.idomain > 0, device=self.device)
         self._check_aquifer_data()
+        #: only convertible cells can dry (sgwf_npf_wetdry)
+        self._can_dry = bool((self.conv & self.idomain).any())
         # saturated vertical conductance (calc_condsat -> vcond, sat = 1;
         # a zero denominator gives no conductance, as in vcond)
         if L > 1:
@@ -766,6 +788,47 @@ class GroundwaterModel:
                     self._ahead = max(getattr(self, '_ahead', 1), n + 1)
                 return bool(conv), nout, nin
 
+    _DRY_KEYS = ('cells', 'new', 'recharge', 'storage')
+
+    def _dry_terms(self, hold, ib, dt, steady):
+        """What the dry cells keep out of the budget in one step, from the
+        flags at its end (``ib``) and the heads at its start (``hold``): the
+        four values of ``_DRY_KEYS`` as 0-d tensors (it is part of the
+        budget kernel: no extra launches, no host read).
+
+        A convertible cell whose head reaches its bottom is made inactive
+        (sgwf_npf_wetdry), so every package term and both storage terms of
+        that cell vanish from the budget:
+
+        ``recharge``  the RCH rate (L3/T, ``rch`` x cell area) handed to
+                      columns without an active cell: rch_cf applies none
+                      there and the RCH row is smaller by exactly this;
+        ``storage``   the volume (L3) that the cells which dried in this step
+                      held at its start: the storage term the cell would have
+                      shown going to its bottom (Ss and Sy as ``_storage``),
+                      which is in no budget row, so
+                      heads-based storage change = budget storage change
+                      - ``storage``;
+        ``cells`` / ``new``  cells dry at the end / dried in this step (a
+                      cell that was already dry holds ``hdry`` at the start).
+        """
+        z = torch.zeros((), device=self.device, dtype=self.dtype)
+        dry = (ib == 0) & self.idomain
+        new = dry & (hold > 0.5 * self.hdry)
+        rech, stor = z, z
+        if self.rch is not None:
+            nd = self._rch_nodes(ib)
+            alive = self.idomain.any(0).reshape(-1)
+            lost = (ib.reshape(-1)[nd] == 0) & alive
+            rr = self.rch.reshape(-1) * self.area.reshape(-1)[nd]
+            rech = torch.where(lost, rr, torch.zeros_like(rr)).sum()
+        if self._can_dry and not steady:
+            q_ss, q_sy = self._storage(self.bot, hold, new.to(ib.dtype), dt,
+                                       final=True)
+            stor = ((q_ss + q_sy) * dt).sum()
+        return torch.stack([dry.sum().to(self.dtype),
+                            new.sum().to(self.dtype), rech, stor])
+
     @torch.no_grad()
     def step(self, dt, steady=False, allow_nonconvergence=False,
              defer=False):
@@ -829,7 +892,8 @@ class GroundwaterModel:
     def _budget_terms(self, h, hold, ib, dt, steady):
         """Package rates at the converged heads (coefficients evaluated at
         the final heads): names, flow shapes, and one packed tensor holding
-        the (P, 2) in/out rates followed by every flow array."""
+        the (P, 2) in/out rates followed by every flow array and the four
+        dry-cell terms (``_dry_terms``)."""
         cx, cy, cz = self._conductances(h, ib)
         bnd = self._boundaries(h, ib)
         names, rows, flows = [], [], {}
@@ -865,7 +929,8 @@ class GroundwaterModel:
             add(name, v[0] * hf[nd] - v[1])
         sizes = [tuple(flows[k].shape) for k in names]
         packed = torch.cat([torch.stack(rows).reshape(-1)]
-                           + [flows[k].reshape(-1) for k in names])
+                           + [flows[k].reshape(-1) for k in names]
+                           + [self._dry_terms(hold, ib, dt, steady)])
         return names, sizes, packed
 
     def _budget(self, h, hold, ib, dt, steady):
@@ -895,12 +960,15 @@ class GroundwaterModel:
             names, sizes, packed = self._budget_terms(h, hold, ib, dt,
                                                       steady)
         P = len(names)
+        nk = len(self._DRY_KEYS)
         io = packed[:2 * P].view(P, 2)
-        parts = torch.split(packed[2 * P:], [int(np.prod(z)) for z in sizes])
+        parts = torch.split(packed[2 * P:-nk],
+                            [int(np.prod(z)) for z in sizes])
         flows = {k: v.view(z) for k, v, z in zip(names, parts, sizes)}
         res = StepResult(False, 0, 0, float(dt))
         res.budget = {k: (io[i, 0], io[i, 1]) for i, k in enumerate(names)}
         res.flows = flows
+        res.dry = {k: packed[-nk + i] for i, k in enumerate(self._DRY_KEYS)}
         return res
 
     @staticmethod
