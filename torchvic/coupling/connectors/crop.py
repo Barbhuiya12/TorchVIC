@@ -552,6 +552,7 @@ class CropConnector(Connector):
         if year is None or doy is None:
             raise CouplingError("crop: the weather arrays need 'year' and "
                                 "'doy' (one per day)")
+        cfg = cse.connector_co2_cfg(cfg, wx, 'crop')
         self.cs = cse.build_run(cfg, wx, lat, lon, year, doy, n, dev)
         self.day = 0
         self.started = False

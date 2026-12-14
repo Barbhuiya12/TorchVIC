@@ -585,6 +585,36 @@ def build_static(rs: cal.RotationSet, thick, max_moist, air_entry, campbell_b, d
                   torch.as_tensor(bool(co2_on), device=device), None, orc, hl, hb, clip)
 
 
+def warn_fixed_weather(cfg: dict, weather: dict) -> None:
+    """Warn when the CO2 response is on and the weather lacks co2, so that day_tables takes the
+    fixed DEFAULT_CO2 (370 ppm) for the run's CO2."""
+    import warnings
+    if weather.get("co2") is None and cfg.get("co2_response", True):
+        warnings.warn(
+            "cropsyst: the weather arrays carry no co2; the CO2 response uses the fixed %g ppm "
+            "(give co2 in the weather arrays or set co2_response to false)" % DEFAULT_CO2,
+            UserWarning, stacklevel=3)
+
+
+def connector_co2_cfg(cfg: dict, weather: dict, name: str = "cropsyst") -> dict:
+    """The cropsyst options of a coupled run with the CO2 response settled from its weather.
+
+    The response needs the run's own CO2 (`co2` in the weather arrays); no fixed 370 ppm stands in
+    for it. With co2 given it is on unless `co2_response` is false. Without it the response is off
+    (the weather built from the VIC case carries no co2; vicwur_cropsyst adds the CO2 of its
+    vicwur_co2 member before this), and `co2_response: true` is refused.
+    delta, gamma and ra keep the engine constants (DEFAULT_DELTA, DEFAULT_GAMMA, DEFAULT_RA, the
+    reference's values) unless given."""
+    cfg = dict(cfg)
+    has = weather.get("co2") is not None
+    want = cfg.get("co2_response")
+    if want and not has:
+        raise InputError("%s: co2_response needs co2 (ppm) in the weather option; no fixed value is "
+                         "used in a coupled run (set co2_response to false, or give co2)" % name)
+    cfg["co2_response"] = has if want is None else bool(want)
+    return cfg
+
+
 def day_tables(weather: dict, sow, tile_cell, lat, lon, doy, device,
                dtype=torch.float64, replay=None) -> DayTables:
     """DayTables [n_day, T] from daily weather arrays and the sowing tables.
@@ -694,7 +724,8 @@ def build_run(cfg: dict, weather: dict, lat, lon, year, doy, n_cells, device,
                     degrees, 0 north, 90 east; the VIC build's slope is 0)
       initial_moisture  fraction of the maximum moisture the profile holds on day 0 when no layer
                     moisture is linked yet (a lagged link; default 0.5)
-      co2_response  CO2 transpiration/TUE response on (default True)
+      co2_response  CO2 transpiration/TUE response on (default True; the crop and vicwur_cropsyst
+                    connectors turn it off when the weather lacks co2, and refuse True then)
       clip_mode     'fixed' (default): a canopy portion a clipping may not remove (GAI to retain)
                     stays on the plant; 'exact': the reference pops it and loses it (clipping.py)
       replay        {act_frac, lwp} [n_day, T]: a reference run's water stress and leaf water
@@ -769,6 +800,7 @@ def build_run(cfg: dict, weather: dict, lat, lon, year, doy, n_cells, device,
         S = S._replace(n=ne.build_n_static(rs, nsoil, thick, sx["max_moist"], sow[1], year.tolist(),
                                            doy_t.tolist(), device, dtype))
     lonv = cfg.get("lon", lon)
+    warn_fixed_weather(cfg, weather)
     tables = day_tables(weather, sow, tile_cell, lat, lonv, doy_t, device, dtype,
                         cfg.get("replay"))
     if S.orc is not None and S.orc.OP.arch is not None:
