@@ -122,6 +122,18 @@ Weather comes from the VIC case's forcing (daily minimum and maximum air tempera
 
 The crop parameters are one WOFOST 7.2 parameter set, given as `params_file` (a JSON or YAML file of parameter names and values, relative to the configuration file) or as `params`. A variety of the WOFOST crop parameter repository is read with `torchvic.crop.load_wofost_crop_yaml(path, variety)` and passed as `params`.
 
+As in PCSE, a parameter set whose partitioning tables do not conserve dry matter is refused. Two checks apply, both as in PCSE.
+
+* The initial pools must add up to `TDWI`: `TDWI - TAGP - TWRT` beyond 1e-4 kg/ha is a `PartitioningError` (in single precision the tolerance is not below 16 machine epsilons of `TDWI`, the rounding of the three products).
+* On every day of a growing crop the net assimilate must be distributed in full: `|(1 - (FR + (FL + FS + FO)(1 - FR))) (GASS - MRES) / max(1e-4, GASS)| >= 1e-4` is a `CarbonBalanceError`. A crop that has not emerged yet and a day without net assimilate are not checked.
+
+What the user sees depends on where the engine runs. In a coupled run the step is rejected: `run()` raises `StepRejected`, nothing is committed and the crop stays where it was; the guard errors are not what `run()` raises, so an `except PartitioningError` around it does not catch them.
+
+* A partitioning error is raised in the step that starts the crop (the first step, or each sowing with `start_doy`). `StepRejected` carries the `PartitioningError` as its `__cause__` and in its message (`PartitioningError: Error in partitioning of initial biomass (TDWI)! cell ...`).
+* The carbon balance is evaluated on the device, so that `compute` reads nothing from it on a GPU. `validate` returns it as a device flag, which the runtime reads in its one host copy of the step, with its other flags and the ledger terms. The message of `StepRejected` is `crop: Carbon flows not balanced on day N, cell i (k of n cells)`, then the checksum, GASS, MRES, the partitioning factors, DMI and CVF; no `CarbonBalanceError` is raised in this path, and `N` counts days from the crop's first step. With `ledger.check_every` above 1 and the ledger on (`ledger.enabled`, the default) the flags are read at the end of the window and a failure is a `CouplingError` instead (the window's steps are already committed), as for the connector's other flags; with the ledger off `check_every` has no effect and the step is rejected as above.
+
+The stand-alone engine (`torchvic.crop.Wofost72`, `torchvic.crop.run.simulate`) raises `PartitioningError` and `CarbonBalanceError` itself, on the day PCSE does; the carbon balance is then read from the device on every day. Both messages name the first offending cell and the number of offending cells.
+
 ### Links to other modules
 
 VIC reads a per-step LAI only from a vegetation history (`LAI_SRC FROM_VEGHIST` with `FORCING2`, see [Options](../OPTIONS.md)). The crop's LAI can reach VIC in one of two ways.
@@ -148,6 +160,7 @@ Checked against the standalone engine and stored PCSE 6.0.13 reference output in
 
 * `tests/test_conn_agri.py` (needs VIC's Stehekin sample data, see [Testing](../development/testing.md)) checks that the coupled run equals the standalone engine given the same RFTRA series, bit for bit, on the CPU and on CUDA; that a run restarted from a checkpoint equals the continuous run; the `start_day` and `start_doy` sowing rules; that the crop connector leaves VIC's results unchanged and the module and coupled ledgers close; and that RFTRA from the soil water is WOFOST's water-stress factor over the root zone.
 * `tests/test_coupling_vic.py` tests the `lai` input of the VIC connector with a stand-in LAI source.
+* `tests/test_crop_guards.py` checks both guards against the day PCSE stops on (day 133 for the Winter_wheat_101 case) and the single-precision tolerance, that the stand-alone engine raises, and that in the coupled run the step is rejected as described under [Crop parameters](#crop-parameters), with no host read in `compute` and `validate` after the step that starts the crop (on a GPU: no synchronisation); the initial-biomass check in the step that starts the crop reads the host once per sowing.
 * `tests/test_crop_pcse.py` compares the port with stored PCSE 6.0.13 reference output (development stage, LAI, biomass pools and rooting depth on every day, to a relative tolerance of 1e-9) and replays PCSE's water-limited crop from its stress series; PCSE itself is not needed, and the GPU comparison needs CUDA.
 
 
