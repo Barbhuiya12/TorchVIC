@@ -81,6 +81,7 @@ import torch
 from ..connector import ComputeError, Connector, DeviceFlag, Proposal
 from ..spec import CouplingError, GridSpec, VarSpec
 from ...crop import CropParams, Drivers, Wofost72
+from ...crop.wofost72 import carbon_balance_flag
 from ...crop.cropsyst import engine as cse
 from . import common
 
@@ -318,7 +319,8 @@ class CropConnector(Connector):
         days = self.weather.n_days
         self.engine = Wofost72(
             p, mode='external', max_days=int(self.max_days or days),
-            harvest_idx=self.harvest_idx, max_duration=self.max_duration)
+            harvest_idx=self.harvest_idx, max_duration=self.max_duration,
+            balance_check='flag')
         self.htab = None
         if self.height_table:
             from ...crop.afgen import Afgen
@@ -347,7 +349,8 @@ class CropConnector(Connector):
         return Wofost72(
             self.cparams, mode='external',
             max_days=int(self.max_days or self.weather.n_days),
-            harvest_idx=self.harvest_idx, max_duration=self.max_duration)
+            harvest_idx=self.harvest_idx, max_duration=self.max_duration,
+            balance_check='flag')
 
     @staticmethod
     def _load_params(path):
@@ -736,8 +739,12 @@ class CropConnector(Connector):
         bad = [DeviceFlag('crop: non-finite %s' % k,
                           ~torch.isfinite(s[k]).all())
                for k in ('lai', 'tagp', 'twso', 'rd')]
+        # the carbon balance of the day (PCSE's CarbonBalanceError), a
+        # device flag like the others: no host read in compute
+        cb, message, values = carbon_balance_flag(s, st[1], st[2])
         return bad + [DeviceFlag('crop: negative LAI',
-                                 (s['lai'] < -1e-9).any())]
+                                 (s['lai'] < -1e-9).any()),
+                      DeviceFlag('crop: ' + message, cb, values)]
 
     def commit(self, proposal, context):
         if self.backend == 'cropsyst':

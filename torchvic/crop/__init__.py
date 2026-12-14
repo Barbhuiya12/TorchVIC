@@ -5,7 +5,7 @@ from .afgen import Afgen
 from .astro import astro
 from .params import CropParams, load_wofost_crop_yaml
 from .waterbalance import ClassicWaterBalance, PotentialWaterBalance
-from .wofost72 import Drivers, Wofost72
+from .wofost72 import CarbonBalanceError, Drivers, PartitioningError, Wofost72
 
 __all__ = ['Afgen', 'astro', 'CropParams', 'load_wofost_crop_yaml', 'ClassicWaterBalance',
-           'PotentialWaterBalance', 'Drivers', 'Wofost72']
+           'PotentialWaterBalance', 'Drivers', 'Wofost72', 'PartitioningError', 'CarbonBalanceError']
