@@ -154,11 +154,37 @@ The engine reproduces one MODFLOW 6 option set, matched term by term to the MODF
   GHB; CHD; EVT (array input, highest active cell, linear or PXDP/PETM segments, optional PETM0).
 * Time: backward Euler and steady steps; Picard outer iterations with an IMS-style closure
   (`outer_dvclose`; inner `inner_dvclose` and `inner_rclose`, infinity norms).
+  The closure used differs between the engine, the connector and the `vicwur3` profile; see
+  [Solver closure](#solver-closure).
 
 Dry convertible cells are deactivated at every outer iteration and stay dry. Rewetting is not supported:
 MODFLOW 6 rewets cells in node order within one pass, so a cell rewetted earlier in the loop can trigger its
 neighbours, which a parallel solver would not reproduce exactly. PERCHED, the Newton formulation and
 upstream weighting are not supported either.
+
+### Solver closure
+
+The closure is `outer_dvclose` (m), `inner_dvclose` (m) and `inner_rclose` (m3 d-1). Four sets are in use:
+
+| Set | `outer_dvclose`, `inner_dvclose`, `inner_rclose` | Where it is set |
+|---|---|---|
+| engine defaults | 1e-6, 1e-8, 1e-3 | the signature of `GroundwaterModel` |
+| lumped connector | 1e-8, 1e-9, 1e-2 | the `groundwater` connector; its `solver` option replaces single values |
+| `vicwur3` profile | 1e-9, 1e-10, 1e-6 | the `vicwur3` profile of the connector |
+| MODFLOW 6 comparison of lat/lon grids | 1e-9, 1e-10, 1e-2 | `IMS_LATLON` in `tests/groundwater_cases.py` |
+
+On the lat/lon case of that comparison (30 daily steps, one aquifer cell per VIC cell) the heads of the
+connector's, the tested and the `vicwur3` closures are identical (largest difference 0 m) and those of the
+engine defaults differ from them by at most 4.7e-10 m, so the closure does not change the heads there.
+`tests/test_groundwater.py` checks that the values in the table are the ones in the code and that the
+heads of the four sets agree to 1e-9 m.
+
+The comparison on a basin-sized aquifer is the synthetic ISC aquifer under
+[Verification status](#verification-status): the largest head difference to MODFLOW 6 over 365 daily
+steps is 3.7e-9 m at the tested closure, 3.4e-9 m at the connector's and 7.0e-9 m at the engine
+defaults. That aquifer is synthetic, not one derived from VIC inputs, and the `vicwur3` closure was not
+run on it (that profile builds its own two-layer aquifer, compared with MODFLOW 6 in
+`tests/test_vicwur_groundwater.py`).
 
 ### Engine grid
 
@@ -371,13 +397,23 @@ Unless stated otherwise, these are the limits of the default profile.
 The engine is checked against MODFLOW 6 6.7.0 and against analytic solutions in the test suite; the connector is checked in its own tests. This is not part of the VIC verification on the Verification page.
 
 * `tests/test_groundwater_mf6.py` compares the engine with MODFLOW 6 6.7.0 on four cases: the MODFLOW 6 examples `ex-gwf-twri01` (steady state, five layers) and `ex-gwf-fhb` (transient, confined), a two-layer case with every supported package and option (`mixed`), and a lat/lon case with one VIC cell per model cell (`latlon`, MODFLOW 6 DISU). Both solvers use the same IMS closure settings (`tests/groundwater_cases.py`); the test asserts a maximum head difference of 1e-7 (in the model's length unit) and a difference of 1e-9 of the step's inflow for each package budget term. It is skipped when the MODFLOW 6 reference results are not available.
+* `tests/test_groundwater_mf6.py::test_isc_aquifer_against_mf6` compares the engine with MODFLOW 6 6.7.0 on a synthetic aquifer on the ISC domain (`groundwater_cases.isc`: one aquifer cell per VIC cell, 112,825 active cells, wells, rivers, drains, coastal GHB and EVT, seasonal recharge and pumping, 365 daily steps). The aquifer is synthetic (conductivity, specific yield, recharge and well rates are drawn at random with a fixed seed, on the elevations of the ISC domain file), not derived from VIC inputs. The MODFLOW 6 reference was run at the `IMS_LATLON` closure (1e-9, 1e-10, 1e-2); the engine runs under three closures, and the test asserts a maximum head difference of 1e-7 m, 1e-9 of the step's inflow for each package budget term and a water balance discrepancy below 1e-6 %. Measured on a CPU:
+
+    | Engine closure (`outer_dvclose`, `inner_dvclose`, `inner_rclose`) | Max head difference to MODFLOW 6 (m) | Max water balance discrepancy (%) |
+    |---|---|---|
+    | tested, `IMS_LATLON` (1e-9, 1e-10, 1e-2) | 3.713e-09 | 1.7e-11 |
+    | lumped connector (1e-8, 1e-9, 1e-2) | 3.422e-09 | 1.5e-11 |
+    | engine defaults (1e-6, 1e-8, 1e-3) | 7.025e-09 | 1.5e-11 |
+
+    The largest package budget difference over the three runs is 2.7e-13 of the step's inflow (STO-SY). The case needs two files of the MODFLOW 6 reference set, `isc.npz` and `isc_domain.npz`, in the directory `TORCHVIC_GW_REF` names (default `verification/gw_engine/ref` below the data root); they are written outside the repository by the MODFLOW 6 reference script and are not distributed. The test is marked `reference` and `slow` (7 to 8 minutes per closure on four threads of a CPU node, three runs at once), so CI leaves it out, and it skips when the files are absent.
 * `tests/test_groundwater.py` checks:
     * analytic solutions (a confined line between two fixed heads, linear without and parabolic with recharge; the Dupuit solution for unconfined flow);
     * conservation in a closed domain with recharge, wells and a river, and the storage rates against the head change;
     * dry cells and AUTO_FLOW_REDUCE: a cell that goes dry stays dry, and a well is reduced rather than cut off;
     * restart (bit-identical to the continuous run) and a failed step (the state is unchanged);
     * agreement between the two preconditioners, between CPU and GPU, and between CUDA-graph and eager execution;
-    * the lat/lon geometry and the DISU export.
+    * the lat/lon geometry and the DISU export;
+    * the closure sets of [Solver closure](#solver-closure): the documented values are the ones in the code (the `GroundwaterModel` signature, the connector's model, the `vicwur3` literal), and the heads of the lat/lon case under the four sets agree to 1e-9 m.
 * `tests/test_coupling_groundwater.py` checks ledger conservation, the baseflow rule, pumping limits, river exchange and ET, restart, failed steps, and VIC with groundwater on VIC's Stehekin sample.
 * The `river_exchange` slot of the `vicwur3` profile is tested in `tests/test_river_exchange.py`.
 
