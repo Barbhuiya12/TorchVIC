@@ -53,6 +53,11 @@ class Afgen:
     """Batched AFGEN. `x`, `y` are [M, K] (M = 1 shared or M = cells)."""
 
     def __init__(self, x, y):
+        if x.shape[1] == 1:
+            # a one-pair table is a constant; a second point with the same y
+            # gives the slope lookup a segment and leaves every value as is
+            x = torch.cat([x, x + 1.0], dim=1)
+            y = torch.cat([y, y], dim=1)
         self.x = x
         self.y = y
         self.slope = (y[:, 1:] - y[:, :-1]) / (x[:, 1:] - x[:, :-1])
