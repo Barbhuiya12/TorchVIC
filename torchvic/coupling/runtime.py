@@ -1236,6 +1236,13 @@ class TorchVIC(object):
                         # VIC's history is on cells, area-weighted over
                         # each cell's bands
                         out = case.contract_bands(out)
+                    # the outputs held are those of the steps run in this
+                    # process: all of the run, or from a restart on
+                    s0, s1 = c.history_span()
+                    if (s0, s1) != (0, len(case.dates)):
+                        import copy
+                        case = copy.copy(case)
+                        case.dates = case.dates[s0:s1]
                     paths += case.write_history(out, result_dir=rd,
                                                 streams=streams,
                                                 log=self.runtime.log)

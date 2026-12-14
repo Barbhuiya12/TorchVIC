@@ -64,6 +64,12 @@ says. In the verification matrix the variables of a state file written by
 TorchVIC equal VIC's to 1e-12, and a run restarted from a state file written by
 VIC agrees with VIC's own restart ([Verification](../verification.md)).
 
+A coupled run restarted from a checkpoint (`load_checkpoint`) carries VIC's
+state, not the history already written. Its history streams cover the steps
+it ran, starting at the restart date, and every record is stamped with the
+time of its data; the records before the checkpoint stay in the files of the
+run that wrote them, as with VIC's image driver after a restart.
+
 **Writing one**:
 
 ```text

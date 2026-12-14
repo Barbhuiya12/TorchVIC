@@ -126,6 +126,9 @@ class StreamDriver(KwargsDriver):
         self._pend, self._pend_bytes = [], 0
         #: the (stream, variable) records each committed window added
         self._hist_windows = []
+        #: the steps (t0, t1) of each of those windows: after a restart the
+        #: history is that of the steps run since, not of the whole run
+        self._hist_spans = []
 
     # -- forcing windows ----------------------------------------------------
     def _open(self, t0, length):
@@ -253,6 +256,7 @@ class StreamDriver(KwargsDriver):
                 self._pend_bytes += v.numel() * v.element_size()
                 keys.append((s.prefix, k))
         self._hist_windows.append(keys)
+        self._hist_spans.append((t0, t1))
         if self._pend_bytes >= PEND_BYTES:
             self._flush_parts()
 
@@ -265,6 +269,7 @@ class StreamDriver(KwargsDriver):
         the windows aggregated since then dropped (a speculative window
         rolled back, runtime._window)."""
         while len(self._hist_windows) > mark:
+            self._hist_spans.pop()
             for pre, k in reversed(self._hist_windows.pop()):
                 if self._pend and self._pend[-1][:2] == (pre, k):
                     v = self._pend.pop()[2]
@@ -304,14 +309,31 @@ class StreamDriver(KwargsDriver):
         self._flush_parts()
         paths = []
         dt = 86400 // self.steps_per_day
+        if not self._hist_spans:
+            return paths
+        # the steps the records were aggregated from: all of the run, or
+        # from the restart on (a checkpoint holds VIC's state, not the
+        # records written before it, as VIC's own state file)
+        a, b = self._hist_spans[0][0], self._hist_spans[-1][1]
+        if any(x[1] != y[0] for x, y in zip(self._hist_spans,
+                                            self._hist_spans[1:])):
+            raise CouplingError('vic: the history windows are not '
+                                'contiguous: %s' % (self._hist_spans,))
+        dates = self.dates[a:b]
         for s in self.streams:
             if not self.parts[s.prefix]:
                 continue
-            recs, tail = history.windows(self.dates, dt, s.agg)
+            recs, tail = history.windows(dates, dt, s.agg)
             data = {k: torch.cat(v, 0)
                     for k, v in self.parts[s.prefix].items()}
+            for k, v in data.items():
+                if v.shape[0] != len(recs):
+                    raise CouplingError(
+                        'vic: OUTFILE %s %s holds %d records, the steps '
+                        '%d..%d make %d' % (s.prefix, k, v.shape[0], a, b,
+                                            len(recs)))
             rec = history.Record(s, s.agg, recs, tail,
-                                 history.as_datetimes(self.dates), dt, data,
+                                 history.as_datetimes(dates), dt, data,
                                  {k: 'torchvic' for k in data}, {}, [])
             groups = history.file_groups(rec.records, rec.times, rec.dt,
                                          s.hist)

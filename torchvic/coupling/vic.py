@@ -439,6 +439,7 @@ class VicConnector(Connector):
         self.wanted = set(exports)
         self.state = None
         self.t_step = 0
+        self._out_step0 = None         # first step of the outputs held
         #: VIC-WUR: the last day's runoff/baseflow (and stored water
         #: stress) of the window committed last, for the plugins that run
         #: at the next window's start (docs/connectors/vicwur.md)
@@ -1423,6 +1424,8 @@ class VicConnector(Connector):
         if hasattr(self.driver, 'aggregate') and proposal.series is not None:
             self.driver.aggregate(proposal.series, *proposal.info['steps'])
         self.state = proposal.state
+        if self._out_step0 is None:
+            self._out_step0 = proposal.info['steps'][0]
         self.t_step = proposal.info['steps'][1]
         self.last_backend = proposal.backend
         if 'wur_last' in proposal.info:
@@ -1494,6 +1497,13 @@ class VicConnector(Connector):
         if close is not None:
             close()
 
+    def history_span(self):
+        """(first, last + 1) model step of the output this connector holds:
+        from the first window committed since the run began or was restarted
+        (a checkpoint holds the state, not the outputs of the steps before
+        it) to the accepted state."""
+        return (self._out_step0 or 0), self.t_step
+
     def write_history(self, result_dir, log=None):
         """A streamed case's history streams (vic_stream); [] otherwise."""
         w = getattr(self.driver, 'write_history', None)
@@ -1541,13 +1551,14 @@ class VicConnector(Connector):
         h = getattr(self.driver, 'hist_mark', None)
         return dict(state=self.state, t_step=self.t_step,
                     windows=self.windows, storage_end=self.storage_end,
-                    wur_last=self._wur_last,
+                    wur_last=self._wur_last, out_step0=self._out_step0,
                     hist=h() if h is not None else None)
 
     def restore(self, snap):
         self._end_session()
         self.state = snap['state']
         self.t_step = snap['t_step']
+        self._out_step0 = snap['out_step0']
         self.windows = snap['windows']
         self.storage_end = snap['storage_end']
         self._wur_last = snap['wur_last']
@@ -1562,6 +1573,7 @@ class VicConnector(Connector):
             st = model_state.map_state(st, lambda t: t.to(dev))
         self.state = st
         self.t_step = int(blob['t_step'])
+        self._out_step0 = None             # outputs start at the restart
         self.windows = int(blob.get('windows', 0))
         se = blob.get('storage_end')
         self.storage_end = (None if se is None else
