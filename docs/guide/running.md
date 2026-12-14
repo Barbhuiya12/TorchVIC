@@ -25,7 +25,7 @@ which only makes the default explicit.
 | option | meaning |
 |---|---|
 | `--device auto\|cpu\|cuda\|cuda:N` | `auto` (default) picks the GPU with the most free memory and falls back to the CPU |
-| `--gpus N` | split the cells over N processes, one per GPU (`cuda:0..N-1`); with `--device cpu`, N CPU processes. [Several GPUs](#several-gpus) |
+| `--gpus N` | split the cells over N processes, one per GPU (`cuda:0..N-1`); with `--device cpu`, N CPU processes. Not with `--progress` (refused); `--exact-math` reaches the processes. [Several GPUs](#several-gpus) |
 | `--core 5.0.1\|5.1.0\|vicwur3` | the VIC release whose physics to run. The default is `5.1.0`, the release verified on the [Verification](../verification.md) page (a study file's `case.core` replaces the default). `5.0.1` runs the physics of VIC 5.0.1. `vicwur3` is the VIC-WUR 3.0 core used by the [VIC-WUR connectors](../connectors/vicwur.md) |
 | `--dtype float64\|float32` | floating-point precision (default float64; float32 is not recommended, see [Known limitations](../about/limitations.md)) |
 | `--out DIR`, `--result-dir DIR` | where the history files go (default: the global file's `RESULT_DIR`) |
@@ -39,10 +39,10 @@ which only makes the default explicit.
 | `--output-global FILE` | a VIC 4.2.d global file whose output section the history follows |
 | `--vic42d-carry` | VIC 4.2.d convention only: carry a cell's partial last `OUT_STEP` period into the next cell's first record, as `vicNl` does |
 | `--energy-error solver\|vic` | what `OUT_ENERGY_ERROR` holds on a full-energy run: the surface balance's residual at the solved temperature (`solver`, default), or formed as VIC 5 forms it from the reported rows (`vic`) |
-| `--config FILE` | run a coupled-system configuration instead of a global file ([Configuration file](../CONFIGURATION.md)) |
+| `--config FILE` | run a coupled-system configuration instead of a global file ([Configuration file](../CONFIGURATION.md)). It takes only `--device`, `--dtype` and `--out`; any other run option is refused with a message naming it |
 | `--exact-math` | CPU verification mode: glibc `pow`/`exp`/`sqrt` at threshold sites, as VIC gets them ([Differences from VIC](../differences.md)) |
 | `--sample-data DIR` | what `${VIC_SAMPLE_DATA}` in the global file resolves to (default `$TORCHVIC_SAMPLE_DATA`) |
-| `--progress` | a progress bar over the time loop (`pip install -e .[progress]`) |
+| `--progress` | a progress bar over the time loop (`pip install -e .[progress]`); refused with `--gpus` |
 | `--quiet` | print only the summary and the files written (a run that cannot write its history still says so, on stderr) |
 
 `torchvic --version`, `torchvic run --help`.
@@ -141,6 +141,9 @@ the default core, 5.1.0, some shard counts differ from the single run at the
 last bits (at most about 1e-13 mm in soil moisture in a 16-cell test), because
 the 5.1.0 code path rounds differently for different numbers of cells in a
 batch; the test checks them to 1e-12.
+
+`--gpus` is refused together with `--progress`. With `--exact-math` every
+process runs in the exact-math mode (the processes inherit the switch).
 
 * Each process loads the global file with its own share of the active cells
   and runs the single-device path on it; the parent merges the pieces.

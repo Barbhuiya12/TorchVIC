@@ -371,7 +371,7 @@ class Study(object):
         'daily', 'daily_day'))
 
     def __init__(self, cfg, path, log=None, device=None, dtype=None,
-                 core=None):
+                 core=None, overrides=None):
         self.cfg, self.path = cfg, path
         base = os.path.dirname(os.path.abspath(path))
         say = log or (lambda *a: None)
@@ -381,6 +381,8 @@ class Study(object):
             raise ValueError('%s: unknown case option(s) %s (known: %s)'
                              % (path, ', '.join(bad),
                                 ', '.join(sorted(self.CASE_KEYS))))
+        sample_data = (overrides or {}).pop('sample_data', None)
+        c.update(overrides or {})
         if 'global_param' not in c:
             raise KeyError('%s: case.global_param is required -- it is the '
                            'native VIC global parameter file' % path)
@@ -412,7 +414,8 @@ class Study(object):
                                daily=bool(c.get('daily', False)), log=say,
                                margin_days=self.mtclim_margin,
                                daily_day=str(c.get('daily_day', 'forcing')),
-                               core=None if core is None else str(core))
+                               core=None if core is None else str(core),
+                               sample_data=sample_data)
 
         self.observations = {}
         for name, spec in (cfg.get('observations') or {}).items():
@@ -467,11 +470,13 @@ class Study(object):
                    len(self.observations)))
 
 
-def load(path, log=None, device=None, dtype=None, core=None):
-    """Read a study file and everything it points at. `device`, `dtype` and
-    `core` override the file's own."""
+def load(path, log=None, device=None, dtype=None, core=None, overrides=None):
+    """Read a study file and everything it points at. `device`, `dtype`,
+    `core` and `overrides` (a dict of `case:` keys -- steps, first_step,
+    daily, no_energy -- and `sample_data`, what ${VIC_SAMPLE_DATA} resolves
+    to) override the file's own."""
     return Study(_read(path), path, log=log, device=device, dtype=dtype,
-                 core=core)
+                 core=core, overrides=dict(overrides or {}))
 
 
 def resolve_device(device):

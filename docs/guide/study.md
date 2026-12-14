@@ -32,8 +32,9 @@ report:                    # optional
 
 Everything has a default except `case.global_param`, so the smallest
 study file is two lines. Without `core` it runs VIC 5.1.0; add
-`core: 5.0.1` for VIC 5.0.1. Run it like a global file; command-line options
-override the file's own:
+`core: 5.0.1` for VIC 5.0.1. Run it like a global file; these command-line options
+override the file's own: `--device`, `--dtype`, `--core`, `--steps`,
+`--first-step`, `--daily`, `--no-energy` and `--sample-data`:
 
 ```bash
 torchvic run study.yaml --device cuda --out results/
