@@ -195,19 +195,17 @@ def cmd_validate(args):
 def cmd_convert_classic(args):
     from .io.classic_to_image import convert, BARE_SOIL_SAMPLE
     log = (lambda *a: None) if args.quiet else print
-    opts = {}
-    if args.global_param is None:
-        opts = dict(nlayer=args.nlayer, root_zones=args.root_zones,
-                    lai_src=args.lai_src, fcan_src=args.fcan_src,
-                    alb_src=args.alb_src, wind_h=args.wind_h,
-                    baseflow=args.baseflow)
-        opts = {k: v for k, v in opts.items() if v is not None}
-        for flag in ('veglib_fcan', 'veglib_photo', 'vegparam_lai',
-                     'vegparam_fcan', 'vegparam_alb', 'july_tavg_supplied',
-                     'spatial_snow', 'spatial_frost', 'blowing',
-                     'organic_fract'):
-            if getattr(args, flag):
-                opts[flag] = True
+    opts = dict(nlayer=args.nlayer, root_zones=args.root_zones,
+                lai_src=args.lai_src, fcan_src=args.fcan_src,
+                alb_src=args.alb_src, wind_h=args.wind_h,
+                baseflow=args.baseflow)
+    opts = {k: v for k, v in opts.items() if v is not None}
+    for flag in ('veglib_fcan', 'veglib_photo', 'vegparam_lai',
+                 'vegparam_fcan', 'vegparam_alb', 'july_tavg_supplied',
+                 'spatial_snow', 'spatial_frost', 'blowing',
+                 'organic_fract'):
+        if getattr(args, flag):
+            opts[flag] = True
     cv = convert(args.soil, args.vegparam, args.veglib, args.snowband,
                  out_domain=args.domain, out_params=args.params,
                  grid=args.grid, resolution=args.resolution, area=args.area,
@@ -245,7 +243,8 @@ def _add_convert_parser(sub):
     c.add_argument('veglib', nargs='?', help='vegetation library')
     c.add_argument('--snowband', help='snow band file')
     c.add_argument('--snow-bands', type=int, default=None,
-                   help='number of snow bands (SNOW_BAND; default 1)')
+                   help='number of snow bands (SNOW_BAND; default: read from the '
+                        '--snowband file, else 1)')
     c.add_argument('--global', dest='global_param', default=None,
                    help='a VIC classic global parameter file to take the '
                         'files and options from')

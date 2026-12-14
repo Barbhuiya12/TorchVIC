@@ -259,3 +259,27 @@ def test_vic_runs_the_converted_file_as_the_official_one(converted_sample,
         assert np.nanmax(np.abs(X - Y)) <= 1e-5, name
         n += 1
     assert n >= 15
+
+
+def test_band_file_alone_sets_the_band_count():
+    """A snow band file given without SNOW_BAND is read: its column count
+    (1 + 3 x bands) gives the band count, as for the documented call."""
+    f = os.path.join(CLASSIC, 'Stehekin_%s.txt')
+    cv = convert(f % 'soil', f % 'vegparam', f % 'veglib', f % 'snowbands',
+                 grid=DOMAIN, root_zones=3, vegparam_lai=True,
+                 lai_src='FROM_VEGPARAM', log=lambda *a: None)
+    assert cv.n_bands == 5
+
+
+def test_cli_refuses_layout_flags_with_a_global_file(tmp_path):
+    """--global decides the options; a layout flag next to it is an error,
+    as the library call is, not silently dropped."""
+    from torchvic import cli
+    f = os.path.join(CLASSIC, 'Stehekin_%s.txt')
+    g = tmp_path / 'g.txt'
+    g.write_text('SOIL %s\nVEGPARAM %s\nVEGLIB %s\nSNOW_BAND 5 %s\n'
+                 % (f % 'soil', f % 'vegparam', f % 'veglib',
+                    f % 'snowbands'))
+    with pytest.raises(ValueError, match='give either a global file'):
+        cli.main(['convert-classic', '--global', str(g), '--nlayer', '2',
+                  '--grid', DOMAIN, '--quiet'])
