@@ -153,8 +153,9 @@ class StreamDriver(KwargsDriver):
             self._readers = [ctx.Process(target=feed.reader, args=(fd, k),
                                          daemon=True)
                              for k in range(len(SUB))]
-            for r in self._readers:
+            for k, r in enumerate(self._readers):
                 r.start()
+                fd.register(k, r.pid)
             self._feed = fd
             self._pre = feed.SharedWindows(fd, 0, dev, dt,
                                            depth=self.prefetch)
