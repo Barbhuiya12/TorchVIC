@@ -344,6 +344,34 @@ def test_ring_service_matches_c_loops(device):
             assert np.array_equal(got[i], np.array(ref)), (lo, i)
 
 
+@pytest.mark.parametrize('device', DEVICES)
+@pytest.mark.parametrize('mode', ['exact', 'fixed'])
+def test_ring_edit_branches_on_exact_zero(device, mode):
+    """A ring that holds a round-off residue (1e-20 in one bin) and a ring
+    that holds exact zeros take different branches of the return edit
+    (S > 0), so the same return of 1 m3/s lands in different bins. `fixed`
+    keeps this branch as well as `exact` (the mode only changes the divisor
+    of the equal share)."""
+    L, nsub = 6, 4
+    r = RC.CascadeRouter(np.arange(2), normalise(np.ones((L, 2))),
+                         normalise(np.ones((L, 2))), np.ones(2), 86400.0,
+                         nsub, device=device)
+    ring = np.zeros((2, r.R))
+    ring[0, 0] = 1e-20                      # residue in cell 0, exact zero in cell 1
+    r.load_state(ring)
+    cells = torch.arange(2, device=r.device)
+    ret = torch.ones(2, dtype=torch.float64, device=r.device)
+    r.scale_prop(cells, None, ret, 0, mode)
+    got = r.state()['discharge_dt'].cpu().numpy()
+    div = (L - 1) if mode == 'exact' else r.R
+    # cell 0: proportional branch, the whole return goes to the bin with the residue
+    assert got[0, 0] == pytest.approx(1.0)
+    assert np.all(got[0, 1:] == 0.0)
+    # cell 1: equal-share branch
+    assert np.allclose(got[1], 1.0 / div)
+    assert not np.allclose(got[0], got[1])
+
+
 # ----------------------------------------------------------------- replay
 G1 = [('G1a', 1), ('G1b', 4)]
 

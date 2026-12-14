@@ -226,6 +226,42 @@ GPU: the sums over bands and cells use a fixed order instead of GPU atomics.
   user. Results are not calibrated.
 * The land-use connector does not redistribute carbon pools (`CARBON` is not
   wired with the VIC hooks).
+* CPU and GPU runs of the group are not the same trajectory beyond the first
+  decision taken on an exact zero. The C code branches on `x > 0` of values
+  that are zero only up to rounding, and these branches are kept in both
+  `exact` and `fixed` mode: the proportional or equal-share edit of a cell's
+  ring bins (`scale_prop`, `S > 0`, in `model/routing_cascade.py` and in the
+  fused kernel of `vicwur/wateruse_kernels.py`) and the non-renewable return
+  (`returned > 0` and `nr = _nz(r - rt)` in `vicwur/nonrenew.py`). A residue
+  of 1e-18 on one device and exactly 0 on the other (a different rounding of
+  the same operations) then takes a different branch.
+  `tests/test_vicwur_routing.py::test_ring_edit_branches_on_exact_zero`
+  shows the mechanism: a ring with 1e-20 in one bin and a ring of exact zeros
+  receive the same return in different bins, in `exact` and in `fixed`.
+  The `fixed` mode changes only the divisor of the equal share in
+  `scale_prop(..., mode='fixed')`; the branch `S > 0` is the same. The local
+  water-use connector (`coupling/connectors/vicwur_wateruse_local.py`) calls
+  `scale_prop(..., lo=0)` without a mode, so it takes the exact edit
+  whatever the run mode is.
+  In a recorded run of the ISC group (float64, deterministic algorithms on,
+  not re-run for this page) the non-renewable return of one cell at group
+  step 719 is 2.168e-18 mm on the GPU and 0.0 on the CPU; at step 720 the
+  ring edit of that cell then takes the proportional branch on the GPU (ring
+  sum 1.117e-3 m3/s) and the equal-share branch on the CPU (1.311e-3 m3/s).
+  Only this step-720 flip is attributed to round-off zeros. The largest
+  discharge difference of that run, 3.37 m3/s, is of another kind: the
+  non-renewable deficit of one cell on the GPU was already higher than on the
+  CPU by about 1.28e-2 mm from day 1440 on (the difference starts on day
+  968), an offset whose origin was not traced and which is not a single
+  branch. The baseflow comparison against that deficit (`gt = rb > d` in
+  `routing_cascade.py` and `routing_cascade_kernels.py`) compares two
+  non-zero values; it flips on the offset and is not an exact-zero branch.
+  Two runs on one device are identical (the deterministic GPU run equals the
+  ordinary GPU run). Compare CPU and GPU runs of the group through their
+  balances and totals, not through the daily discharge of individual cells.
+  A branch decision relative to the size of the values (residues flushed to
+  zero where they arise) in `fixed` mode would remove the zero-branch
+  differences and is not implemented.
 * Licensing of the VIC-WUR-derived components: see
   [License and credits](../downloads/code.md#license-and-credits) and
   `THIRD_PARTY_NOTICES.md`.
