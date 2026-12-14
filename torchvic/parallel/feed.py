@@ -52,7 +52,24 @@ class Feed(object):
         self.free = [[ctx.Semaphore(0) for _ in self.fields]
                      for _ in range(self.slots)]
         self.abort = ctx.Event()
+        # pid of each reader (0 until started) and whether it finished: a
+        # reader killed by a signal sets nothing itself, so the waiters
+        # look for it
+        self.pids = ctx.Array('q', len(self.fields), lock=False)
+        self.done = ctx.Array('b', len(self.fields), lock=False)
         self._maps = {}
+
+    def register(self, k, pid):
+        """The parent records the pid of reader `k` once it is started."""
+        self.pids[k] = int(pid)
+
+    def dead_reader(self):
+        """Index of a reader that is gone without having finished, or
+        None."""
+        for k, pid in enumerate(self.pids):
+            if pid > 0 and not self.done[k] and not _alive(pid):
+                return k
+        return None
 
     def path(self, s, i, k):
         return os.path.join(self.dir, 's%d_c%d_f%d.f64' % (s, i, k))
@@ -74,10 +91,30 @@ class Feed(object):
         return d
 
 
+def _alive(pid):
+    try:
+        with open('/proc/%d/stat' % pid) as fh:
+            return fh.read().rsplit(')', 1)[1].split()[0] not in 'ZX'
+    except (OSError, IndexError):
+        pass
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        pass
+    return True
+
+
 def _wait(sem, feed, who):
     while not sem.acquire(timeout=1.0):
         if feed.abort.is_set():
             raise RuntimeError('forcing feed aborted (%s)' % who)
+        k = feed.dead_reader()
+        if k is not None:
+            feed.abort.set()
+            raise RuntimeError('forcing feed reader %s died (pid %d)'
+                               % (feed.fields[k], feed.pids[k]))
 
 
 def reader(feed, k):
@@ -120,6 +157,7 @@ def reader(feed, k):
             for i in range(feed.n):
                 feed.ready[s][i].release()
         fc.close()
+        feed.done[k] = 1
     except BaseException:                                # noqa: BLE001
         feed.abort.set()
         raise
