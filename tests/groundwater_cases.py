@@ -231,6 +231,57 @@ GENERIC = {'mixed': mixed, 'latlon': latlon}
 
 
 # ------------------------------------------------------- engine side
+CLOSURE_KEYS = ('outer_dvclose', 'inner_dvclose', 'inner_rclose')
+
+
+def closure_sets():
+    """The solver closures in use, read from the code, as
+    {name: dict(outer_dvclose, inner_dvclose, inner_rclose)}:
+
+    engine      the defaults of GroundwaterModel
+    connector   what the lumped groundwater connector builds its model with
+    tested      IMS_LATLON, the closure of the MODFLOW 6 comparisons of
+                lat/lon grids
+    vicwur3     the `sv = dict(...)` of the vicwur3 profile (its model needs
+                the VIC-WUR static data to build, so the literal is read
+                from the source of its set-up)
+    """
+    import ast
+    import inspect
+    import textwrap
+    import types
+
+    from torchvic.coupling.connectors.groundwater import (
+        GroundwaterConnector, VicWur3GroundwaterConnector)
+    from torchvic.groundwater import GroundwaterModel
+
+    par = inspect.signature(GroundwaterModel.__init__).parameters
+    engine = {k: par[k].default for k in CLOSURE_KEYS}
+
+    lat, lon = np.meshgrid(40.0 + 0.25 * np.arange(2),
+                           -100.0 + 0.25 * np.arange(3), indexing='ij')
+    ctx = types.SimpleNamespace(device='cpu', base_dir='.', log=None,
+                                say=lambda *a, **k: None)
+    conn = GroundwaterConnector(domain=dict(
+        lat=lat.ravel(), lon=lon.ravel(), area=np.full(6, 25.0e6),
+        frac=np.ones(6)))
+    conn.initialize(ctx)
+    connector = {k: getattr(conn.model, k) for k in CLOSURE_KEYS}
+
+    tree = ast.parse(textwrap.dedent(
+        inspect.getsource(VicWur3GroundwaterConnector._init)))
+    found = [n.value for n in ast.walk(tree)
+             if isinstance(n, ast.Assign) and len(n.targets) == 1
+             and isinstance(n.targets[0], ast.Name)
+             and n.targets[0].id == 'sv' and isinstance(n.value, ast.Call)]
+    assert len(found) == 1, 'the vicwur3 closure literal moved'
+    vicwur3 = {k.arg: ast.literal_eval(k.value) for k in found[0].keywords}
+
+    return dict(engine=engine, connector=connector,
+                tested={k: IMS_LATLON[k] for k in CLOSURE_KEYS},
+                vicwur3=vicwur3)
+
+
 def make_grid(g):
     from torchvic.groundwater import Grid
     g = dict(g)

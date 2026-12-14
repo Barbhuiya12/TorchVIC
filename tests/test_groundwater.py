@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 import torch
 
+import groundwater_cases as gc
 from torchvic.groundwater import Grid, GroundwaterModel, \
     GroundwaterNotConverged
 
@@ -160,3 +161,55 @@ def test_gpu_matches_cpu_and_graph_matches_eager():
     assert float((out[('cpu', False)] - out[('cuda', False)]).abs().max()) \
         < 1e-9
     assert torch.equal(out[('cuda', False)], out[('cuda', True)])
+
+
+# The solver closure (outer_dvclose m, inner_dvclose m, inner_rclose m3 d-1)
+# differs by use; docs/connectors/groundwater.md lists the sets below.
+DOCUMENTED_CLOSURES = dict(
+    engine=(1e-6, 1e-8, 1e-3),
+    connector=(1e-8, 1e-9, 1e-2),
+    tested=(1e-9, 1e-10, 1e-2),
+    vicwur3=(1e-9, 1e-10, 1e-6))
+
+
+def test_documented_closure_sets_are_the_ones_in_the_code():
+    # the engine's defaults (its signature), what the lumped connector builds
+    # its model with, the closure of the lat/lon comparison with MODFLOW 6
+    # and the vicwur3 profile's literal
+    sets = gc.closure_sets()
+    for name, want in DOCUMENTED_CLOSURES.items():
+        assert tuple(sets[name][k] for k in gc.CLOSURE_KEYS) == want, name
+    # the connector's `solver` option replaces single values, not the set
+    import types
+
+    from torchvic.coupling.connectors.groundwater import GroundwaterConnector
+    ctx = types.SimpleNamespace(device='cpu', base_dir='.', log=None,
+                                say=lambda *a, **k: None)
+    lat, lon = np.meshgrid(40.0 + 0.25 * np.arange(2),
+                           -100.0 + 0.25 * np.arange(3), indexing='ij')
+    conn = GroundwaterConnector(
+        domain=dict(lat=lat.ravel(), lon=lon.ravel(), area=np.full(6, 25.0e6),
+                    frac=np.ones(6)),
+        solver=dict(inner_rclose=1e-4))
+    conn.initialize(ctx)
+    assert (conn.model.outer_dvclose, conn.model.inner_dvclose,
+            conn.model.inner_rclose) == (1e-8, 1e-9, 1e-4)
+
+
+def test_closure_sets_in_use_give_the_same_latlon_heads():
+    # the lat/lon case of the MODFLOW 6 comparison (30 daily steps, one
+    # aquifer cell per VIC cell) under every closure in use: the heads agree
+    # to 1e-9 m, so the closure is not what limits the agreement with
+    # MODFLOW 6 there
+    heads = {}
+    for name, closure in gc.closure_sets().items():
+        c = gc.latlon()
+        h, _, _ = gc.run_engine(c, gc.build_engine(c, device='cpu',
+                                                   **closure))
+        heads[name] = h
+    ref = heads['vicwur3']
+    assert np.isfinite(ref).any()
+    for name, h in heads.items():
+        assert h.shape == ref.shape, name
+        assert np.array_equal(np.isnan(h), np.isnan(ref)), name
+        assert np.nanmax(np.abs(h - ref)) <= 1e-9, name
