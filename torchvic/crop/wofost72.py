@@ -200,6 +200,11 @@ class Wofost72:
         z = self._z()
         S = self.s = {}
         sowing = p.start_type == START_SOWING
+        if bool((sowing & (p.TSUMEM <= 0)).any()):
+            # DVR = 0.1 DTSUME / TSUMEM is 0/0 for TSUMEM = 0 (PCSE: ZeroDivisionError): the crop
+            # would never emerge. Such sets (transplanted rice) must start at emergence.
+            raise ValueError("start_type 'sowing' needs TSUMEM > 0 (the emergence temperature "
+                             "sum); a set with TSUMEM = 0 must start at 'emergence'")
         S['stage'] = torch.where(sowing, STAGE_EMERGING, STAGE_VEG).to(torch.long)
         S['dvs'] = torch.where(sowing, torch.full_like(z, -0.1), p.DVSI)
         S['tsum'], S['tsume'] = z.clone(), z.clone()
