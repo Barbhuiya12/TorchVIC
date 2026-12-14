@@ -77,7 +77,7 @@ Outputs of the `crop` connector with the `cropsyst` backend, on the grid `crop_t
 | `fruit_biomass`, `chill_remaining` | kg m-2, 1 | orchard fruit dry biomass; chill units still needed |
 | `clip_margin`, `orchard_interception`, `canopy_width`, `canopy_breadth`, `canopy_height` | 1, 1, m, m, m | clipping diagnostic and orchard canopy architecture |
 
-With nitrogen on, the connector also exports `n_stress` (1), `soil_no3_n` and `soil_nh4_n` (kg m-2, per layer) and `n_overflow` (1).
+With nitrogen on (backend of the `crop` connector only; `vicwur_cropsyst` refuses `nitrogen: true` at construction), the connector also exports `n_stress` (1), `soil_no3_n` and `soil_nh4_n` (kg m-2, per layer) and `n_overflow` (1).
 
 ## Technical details
 
