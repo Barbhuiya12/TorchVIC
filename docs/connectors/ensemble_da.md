@@ -213,16 +213,25 @@ either layout: padded `[cell, tile, layer]`, or the covered-tile lanes of a CUDA
 
 #### Ledger
 
-`Assimilator.ledger` (a `DALedger`) gets one entry per analysis. For every member and cell it
-holds the increment requested by the filter and the increment realised after the
-constraints (soil layers plus SWE, mm); `clipped = realised - requested` is the share of the
-constraints. The increment is an external source (+) or sink (-) of water:
-`ledger.external_m3(i)` (ensemble mean, m3) is the external input `I_ext` of the step that
-the analysis follows ([Water accounting](../WATER_ACCOUNTING.md)). `ledger.rows()` gives one
-dict per analysis (`term='da_increment'`) with `time`, `external_m3`, `member_min_m3`,
-`member_max_m3` and `clipped_mm_abs` (the summed absolute clipped increment, mm). The change
-of the soil moisture and SWE of every member equals its realised increment (see
+`Assimilator.ledger` (a `DALedger`) gets one entry per analysis. For every member it holds the
+volume requested by the filter and the volume realised after the constraints (`requested_m3`,
+`realised_m3`, m3); `clipped_m3(i) = realised - requested` is the share of the constraints.
+A volume is the cell's depth increment (soil layers plus SWE, mm) times the cell's land area
+(`area x frac`, the area of the [Water accounting](../WATER_ACCOUNTING.md) balance), formed per
+cell and then summed over the cells. The increment is an external source (+) or sink (-) of
+water: `ledger.external_m3(i)` (ensemble mean, m3) is the external input `I_ext` of the step that
+the analysis follows. `ledger.rows()` gives one dict per analysis (`term='da_increment'`) with
+`time`, `external_m3`, `member_min_m3`, `member_max_m3` and `clipped_mm_abs` (the depth of the
+clipped increment, absolute value summed over members and cells, mm). The change of the soil
+moisture and SWE of every member equals its realised increment (see
 [Verification status](#verification-status)).
+
+With `keep_cells=True` (the default) an entry also keeps the per-member, per-cell depths
+(`requested`, `realised`, `d_moist`, `d_swe`, mm) and `clipped_mm(i)` returns their difference.
+With `keep_cells=False`, the mode for a large domain, only the volumes and `clipped_mm_abs` are
+kept; the volumes, `external_m3` and `rows()` are the same in both modes, and `clipped_mm(i)`
+raises `ValueError` (use `clipped_m3(i)`, which is available in both modes). A ledger without cell
+areas gives no volumes.
 
 ### Forecast-analysis loop
 
