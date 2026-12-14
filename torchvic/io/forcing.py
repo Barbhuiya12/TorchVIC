@@ -296,8 +296,16 @@ class ImageForcing(object):
             raise IOError('no forcing files matching %s' % self._pattern)
         self.single_store = len(files) == 1 and self.is_zarr(files[0])
         if years and not self.single_store:
-            files = [f for f in files
-                     if any(str(y) in os.path.basename(f) for y in years)]
+            # the year is looked for in what follows the prefix (VIC's
+            # <prefix><year>.nc): the year must not follow another digit and
+            # may be followed by a two-digit month and day (YYYYMM, YYYYMMDD)
+            import re
+            pat = re.compile(r'(?<!\d)(?:%s)(?:\d{2}){0,2}(?!\d)'
+                             % '|'.join(str(y) for y in self.years))
+            files = [f for f in files if pat.search(f[len(prefix):])]
+            if not files:
+                raise IOError('no forcing files matching %s for years %s'
+                              % (self._pattern, self.years))
         self.files = files
         self.chunk_days = chunk_days
         if not self.force_type and self.is_zarr(files[0]):
