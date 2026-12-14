@@ -422,3 +422,89 @@ def test_latlon_single_point_axis_without_resolution_is_a_clear_error():
     with pytest.raises(ValueError, match='resolution'):
         Grid.latlon(20.0 + 0.25 * np.arange(4), np.array([75.0]), 100.0,
                     np.zeros((4, 1)), resolution=0.0)
+
+
+# ---------------------------------------------------------------- cell ids
+def _grid34(idomain=None):
+    return Grid.dis(1, 3, 4, 100.0, 100.0, 10.0, [0.0], idomain=idomain)
+
+
+_SETTERS = {
+    'WEL': lambda m, c: m.set_wells(c, [-100.0]),
+    'RIV': lambda m, c: m.set_rivers(c, 6.0, 1e3, 2.0),
+    'DRN': lambda m, c: m.set_drains(c, 6.0, 1e3),
+    'GHB': lambda m, c: m.set_ghb(c, 6.0, 1e3),
+    'CHD': lambda m, c: m.set_chd(c, [9.0]),
+}
+
+
+@pytest.mark.parametrize('name', sorted(_SETTERS))
+@pytest.mark.parametrize('cell', [
+    ([0], [0], [4]),             # column == ncol
+    ([0], [0], [-1]),            # negative column (Python wrap-around)
+    ([0], [3], [0]),             # row == nrow
+    ([0], [-1], [0]),
+    ([1], [0], [0]),             # layer == nlay
+    ([-1], [0], [0]),
+], ids=['col-high', 'col-neg', 'row-high', 'row-neg', 'lay-high', 'lay-neg'])
+def test_cell_index_outside_grid_is_rejected(name, cell):
+    # MODFLOW 6 stops with a cell-id error; an index outside (nlay, nrow,
+    # ncol) must not wrap onto another cell of the flat node numbering.
+    m = GroundwaterModel(_grid34(), k11=1.0, icelltype=1, sy=0.1, strt=5.0)
+    with pytest.raises(ValueError, match='outside the grid'):
+        _SETTERS[name](m, cell)
+    assert m.chd is None and not m.lists
+    assert (m.ibound > 0).all()
+
+
+@pytest.mark.parametrize('nodes', [[12], [-1], np.array([0, 12])])
+def test_flat_node_outside_grid_is_rejected(nodes):
+    m = GroundwaterModel(_grid34(), k11=1.0, icelltype=1, sy=0.1, strt=5.0)
+    with pytest.raises(ValueError, match='outside the grid'):
+        m.set_wells(nodes, [-100.0] * len(nodes))
+
+
+def test_three_flat_nodes_are_not_one_cell():
+    # a list of exactly three node numbers used to be read as one (k, i, j)
+    m = GroundwaterModel(_grid34(), k11=1.0, icelltype=1, sy=0.1, strt=5.0)
+    with pytest.raises(ValueError, match='ambiguous'):
+        m.set_wells([1, 2, 3], [-100.0] * 3)
+    # an array of node numbers is unambiguous and a tuple is one cell
+    m.set_wells(np.array([1, 2, 3]), [-100.0] * 3)
+    assert m.lists['WEL']['nodes'].tolist() == [1, 2, 3]
+    m.set_wells((0, 2, 1), [-100.0])
+    assert m.lists['WEL']['nodes'].tolist() == [9]
+    # a list of three index arrays is still (k, i, j)
+    m.set_wells([[0, 0], [1, 2], [3, 0]], [-1.0, -1.0])
+    assert m.lists['WEL']['nodes'].tolist() == [7, 8]
+
+
+def test_chd_on_inactive_cell_is_rejected():
+    # the cell is outside the domain (idomain 0): a CHD there used to set
+    # ibound -1 and drive the four active cells with head 9
+    idom = np.ones((1, 1, 5), int)
+    idom[0, 0, 4] = 0
+    g = Grid.dis(1, 1, 5, 100.0, 50.0, 10.0, [0.0], idomain=idom)
+    m = GroundwaterModel(g, k11=5.0, icelltype=0, strt=5.0, **TIGHT)
+    m.set_chd(([0], [0], [0]), [5.0])
+    ib = m.ibound.clone()
+    with pytest.raises(ValueError, match='inactive'):
+        m.set_chd(([0], [0], [4]), [9.0])
+    # the rejected call leaves the previous constant-head set in place
+    assert torch.equal(m.ibound, ib)
+    assert m.chd['nodes'].tolist() == [0]
+    assert m.ibound.flatten().tolist() == [-1, 1, 1, 1, 0]
+    m.step(1.0, steady=True)
+    assert float(m.h[0, 0, 3]) == pytest.approx(5.0, abs=1e-9)
+
+
+@pytest.mark.parametrize('name', ['WEL', 'RIV', 'DRN', 'GHB'])
+def test_list_on_inactive_cell_warns_and_is_inert(name):
+    idom = np.ones((1, 3, 4), int)
+    idom[0, 1, 1] = 0
+    m = GroundwaterModel(_grid34(idom), k11=1.0, icelltype=0, strt=5.0,
+                         **TIGHT)
+    with pytest.warns(UserWarning, match='inactive'):
+        _SETTERS[name](m, ([0], [1], [1]))
+    r = m.step(1.0)
+    assert r.rates()[name] == (0.0, 0.0)

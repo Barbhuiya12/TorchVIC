@@ -32,6 +32,7 @@ Sign convention as MODFLOW 6: every package gives ``hcof``/``rhs`` with
 flow into the aquifer ``q = hcof*h - rhs``; budgets report rates (L3/T)
 into (``in``) and out of (``out``) the aquifer per package.
 """
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -310,11 +311,51 @@ class GroundwaterModel:
                 raise ValueError(f'groundwater: {name} must be {want}; '
                                  f'{self._where(bad)}')
 
-    def _nodes(self, cells):
-        if isinstance(cells, (tuple, list)) and len(cells) == 3:
-            k, i, j = (np.asarray(c, np.int64) for c in cells)
-            return self.grid.node(k, i, j).astype(np.int64)
-        return np.asarray(cells, np.int64).ravel()
+    def _nodes(self, cells, name='cells'):
+        """Flat 0-based node numbers of a cell list, checked against the grid.
+
+        ``cells`` is a tuple ``(k, i, j)`` of 0-based layer, row and column
+        indices (arrays, or three integers for one cell), a list of three
+        index arrays, or a flat array / list of node numbers
+        ``(k * nrow + i) * ncol + j``. A list of exactly three integers could
+        be either and is refused. An index outside the grid is an error, as
+        the cell-id check of MODFLOW 6: it is never wrapped onto another cell
+        of the flat numbering."""
+        nlay, nrow, ncol = self.shape
+        kij = isinstance(cells, tuple) and len(cells) == 3
+        if isinstance(cells, list) and len(cells) == 3:
+            kij = all(np.ndim(c) > 0 for c in cells)
+            if not kij and all(np.ndim(c) == 0 for c in cells):
+                raise ValueError(
+                    f'{name}: a list of three integers is ambiguous; pass a '
+                    f'tuple (k, i, j) for one cell or a numpy array of node '
+                    f'numbers')
+        if kij:
+            ids = np.broadcast_arrays(*(np.asarray(c, np.int64)
+                                        for c in cells))
+            for lab, a, n in zip('kij', ids, (nlay, nrow, ncol)):
+                bad = np.flatnonzero(((a < 0) | (a >= n)).ravel())
+                if bad.size:
+                    raise ValueError(
+                        f'{name}: {lab} index {int(a.ravel()[bad[0]])} '
+                        f'(entry {int(bad[0])}) is outside the grid '
+                        f'(0 <= {lab} < {n})')
+            return self.grid.node(*ids).astype(np.int64).ravel()
+        nodes = np.asarray(cells, np.int64).ravel()
+        bad = np.flatnonzero((nodes < 0) | (nodes >= self.N))
+        if bad.size:
+            raise ValueError(
+                f'{name}: node number {int(nodes[bad[0]])} (entry '
+                f'{int(bad[0])}) is outside the grid (0 <= node < {self.N})')
+        return nodes
+
+    def _inactive(self, nodes):
+        """Entries of ``nodes`` on cells outside the domain (idomain <= 0)."""
+        return np.flatnonzero(self.grid.idomain.ravel()[nodes] <= 0)
+
+    def _cell_text(self, node):
+        k, i, j = np.unravel_index(int(node), self.shape)
+        return f'(layer {k}, row {i}, column {j})'
 
     def _vec(self, v, n):
         if not torch.is_tensor(v):
@@ -339,7 +380,15 @@ class GroundwaterModel:
     def _set_list(self, name, cells, **vals):
         pk = self.lists.get(name)
         if cells is not None:
-            nodes = self._nodes(cells)
+            nodes = self._nodes(cells, name)
+            off = self._inactive(nodes)
+            if off.size:
+                # inert: the entry is masked while its cell is not active
+                warnings.warn(
+                    f'{name}: {off.size} of {nodes.size} entries lie on '
+                    f'inactive cells (idomain <= 0) and have no effect; '
+                    f'first at {self._cell_text(nodes[off[0]])}',
+                    UserWarning, stacklevel=3)
             pk = {'scatter': _Scatter(nodes, self.device),
                   'nodes': torch.as_tensor(nodes, device=self.device)}
             self.lists[name] = pk
@@ -392,12 +441,21 @@ class GroundwaterModel:
         variable-head again, as a new MODFLOW 6 stress period)."""
         flat_ib = self.ibound.view(-1)
         if cells is not None:
+            new = self._nodes(cells, 'CHD')
+            off = self._inactive(new)
+            if off.size:
+                # a constant head there would set ibound -1 and re-activate
+                # a cell outside the domain; refused before any state changes
+                raise ValueError(
+                    f'CHD: {off.size} of {new.size} entries lie on inactive '
+                    f'cells (idomain <= 0); first at '
+                    f'{self._cell_text(new[off[0]])}')
             if self.chd is not None:
                 old = self.chd['nodes']
                 flat_ib[old] = torch.where(flat_ib[old] < 0,
                                            torch.ones_like(flat_ib[old]),
                                            flat_ib[old])
-            nodes = torch.as_tensor(self._nodes(cells), device=self.device)
+            nodes = torch.as_tensor(new, device=self.device)
             self.chd = {'nodes': nodes}
             self._invalidate()
         if self.chd is None:

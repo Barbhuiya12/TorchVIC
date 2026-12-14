@@ -230,6 +230,13 @@ boundaries scatter without atomics, so runs are deterministic, and graph and eag
 `set_drains`, `set_ghb`, `set_chd` and `set_evt(surface, rate, depth, pxdp, petm, petm0)`. A setter called
 with values only (cells omitted) updates them in place, without re-capturing the CUDA graph.
 
+`cells` is a tuple `(k, i, j)` of 0-based layer, row and column indices (arrays, or three integers for one cell)
+or an array of flat node numbers `(k * nrow + i) * ncol + j`. An index outside the grid, negative or too large,
+raises `ValueError` as the cell-id check of MODFLOW 6 does; it is never wrapped onto another cell. A list of
+exactly three integers could be a cell or three node numbers and is refused (use a tuple or a numpy array).
+`set_chd` refuses cells with `idomain <= 0`, because a constant head there would re-activate a cell outside the
+domain; the other lists accept such cells with a warning, and the entries have no effect.
+
 `step(dt, steady)` returns a `StepResult` with the budget rates in and out per package (`STO-SS`, `STO-SY`,
 `RCH`, `WEL`, `RIV`, `DRN`, `GHB`, `EVT`, `CHD`), the flows per entry used by the ledger and the coupling
 (for example the RIV and DRN discharge to routing), and the percent discrepancy. A step that fails to
