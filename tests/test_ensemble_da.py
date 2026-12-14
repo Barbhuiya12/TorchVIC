@@ -333,3 +333,26 @@ def test_twin_experiment_analysis_beats_open_loop_cpu():
 def test_twin_experiment_on_gpu_lanes_state():
     eo, ed, A = _twin(torch.device('cuda'), steps=96)
     assert sum(ed) < 0.5 * sum(eo), (sum(eo), sum(ed))
+
+
+def test_analysis_moves_the_report_rows_with_the_stores():
+    n, nc = 6, 3
+    ens = _fake(n, nc, maxm=80.0)
+    g = torch.Generator().manual_seed(5)
+    moist = 30.0 + 20.0 * torch.rand(n * nc, 3, generator=g, dtype=F64)
+    swe = 0.05 * torch.rand(n * nc, generator=g, dtype=F64)
+    st = _state(moist, swe)
+    st['report'] = dict(total_moist=moist.sum(-1), swe_canopy=swe * 1000.0,
+                        wdew=torch.zeros(n * nc, dtype=F64),
+                        storage=moist.sum(-1) + swe * 1000.0)
+    view = StateView(ens, st)
+    new, d_real, d_swe = view.apply(torch.full((n * nc, 3), 2.0, dtype=F64),
+                                    swe_target=view.swe_cell() + 3.0)
+    nv = StateView(ens, new)
+    rep = new['report']
+    assert torch.allclose(rep['total_moist'], nv.moist_cell().sum(-1))
+    assert torch.allclose(rep['swe_canopy'], nv.swe_cell())
+    assert torch.allclose(rep['storage'],
+                          nv.moist_cell().sum(-1) + nv.swe_cell())
+    # the input state's rows are untouched
+    assert torch.allclose(st['report']['total_moist'], moist.sum(-1))
