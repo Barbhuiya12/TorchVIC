@@ -70,6 +70,7 @@ class StateManager(object):
     def __init__(self):
         self.owner = {}
         self.accepted = {}
+        self.depth = {}
 
     def register(self, connector, names, shared=()):
         for n in names:
@@ -82,13 +83,62 @@ class StateManager(object):
                     'flux)' % (n, self.owner[n], connector))
             self.owner[n] = connector
 
-    def accept(self, connector, exports):
+    def keep(self, connector, name, entries):
+        """Keep the last `entries` accepted exports of `connector.name`, each
+        with the time its interval began (a state connection with lag >= 2
+        reads an earlier one; see `get`)."""
+        k = (connector, name)
+        self.depth[k] = max(self.depth.get(k, 1), int(entries))
+
+    @staticmethod
+    def _older(name, k):
+        return name if k == 0 else '%s@%d' % (name, k)
+
+    @classmethod
+    def _stamp(cls, name, k):
+        return cls._older(name, k) + '#t'
+
+    def accept(self, connector, exports, t0=None):
+        """Take `exports` (of the interval that began at `t0`, s) as the last
+        accepted ones."""
         if exports:
             d = self.accepted.setdefault(connector, {})
+            for n in exports:
+                # the older exports move one place back (kept next to the
+                # last one, so snapshots and checkpoints carry them)
+                for k in range(self.depth.get((connector, n), 1) - 1, 0, -1):
+                    old = d.get(self._older(n, k - 1))
+                    if old is not None:
+                        d[self._older(n, k)] = old
+                        ts = d.get(self._stamp(n, k - 1))
+                        if ts is not None:
+                            d[self._stamp(n, k)] = ts
             d.update(exports)
+            if t0 is not None:
+                for n in exports:
+                    if self.depth.get((connector, n), 1) > 1:
+                        d[self._stamp(n, 0)] = float(t0)
 
-    def get(self, connector, name):
-        return self.accepted.get(connector, {}).get(name)
+    def get(self, connector, name, lag=1, t=None, dt=None):
+        """The state `connector.name` as a consumer whose interval starts at
+        `t` (length `dt`, s) reads it at `lag` consumer intervals of delay:
+        lag 1 is the last accepted export; lag N the export that was the last
+        accepted one when the consumer read N - 1 intervals earlier, that is
+        the newest whose producer interval began before `t - (N - 1) dt`;
+        None until there is one. Without `t` and `dt`, the export accepted
+        `lag - 1` ticks before the last one."""
+        d = self.accepted.get(connector, {})
+        lag = max(int(lag), 1)
+        if lag == 1:
+            return d.get(name)
+        if t is None or dt is None:
+            return d.get(self._older(name, lag - 1))
+        tau = float(t) - (lag - 1) * float(dt)
+        for k in range(self.depth.get((connector, name), 1)):
+            ts = d.get(self._stamp(name, k))
+            if ts is not None and ts < tau - 1e-6:
+                return d.get(self._older(name, k))
+        return None
 
 
 # ---------------------------------------------------------------------------
