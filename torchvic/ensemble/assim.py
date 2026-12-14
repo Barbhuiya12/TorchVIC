@@ -162,6 +162,24 @@ class StateView(object):
                     snow[k] = (snow[k].reshape(-1) * fs).reshape(snow[k].shape)
             st['snow'] = snow
             d_swe = self.swe_cell_of(snow) - cur
+        rep = st.get('report')
+        if isinstance(rep, dict):
+            # The next window forms its first DEL* terms and water error
+            # against these rows, so an analysis is an opening-state change
+            # (as a restart is), not a step flux: the rows move with the
+            # stores, in the cell-level mm they are kept in.
+            rep = dict(rep)
+            dm = d_real.sum(-1)
+            if 'total_moist' in rep:
+                rep['total_moist'] = rep['total_moist'] + dm.to(
+                    rep['total_moist'].dtype)
+            if 'swe_canopy' in rep:
+                rep['swe_canopy'] = rep['swe_canopy'] + d_swe.to(
+                    rep['swe_canopy'].dtype)
+            if 'storage' in rep:
+                rep['storage'] = rep['storage'] + (dm + d_swe).to(
+                    rep['storage'].dtype)
+            st['report'] = rep
         return st, d_real, d_swe
 
     def swe_cell_of(self, snow):
