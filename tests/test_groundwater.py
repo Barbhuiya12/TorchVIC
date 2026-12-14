@@ -508,3 +508,16 @@ def test_list_on_inactive_cell_warns_and_is_inert(name):
         _SETTERS[name](m, ([0], [1], [1]))
     r = m.step(1.0)
     assert r.rates()[name] == (0.0, 0.0)
+
+
+def test_package_doc_claims_only_shipped_backends():
+    # The engine is a PyTorch re-implementation; MODFLOW 6 is used only
+    # offline to produce reference results, so no in-process backend is
+    # advertised and no backend option exists.
+    import inspect
+    import torchvic.groundwater as gw
+    doc = (gw.__doc__ or '').lower()
+    assert 'mf6' not in doc
+    assert 'in-process' not in doc
+    assert 'backend' not in doc
+    assert 'backend' not in inspect.signature(GroundwaterModel).parameters
