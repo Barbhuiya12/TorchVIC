@@ -737,7 +737,10 @@ class FloodConnector(Connector):
     def conditioned_dem(self):
         """The DEM the engine runs on: a basin's DEM with its deep pits
         filled and the flow map's rivers burnt in (condition 'auto' or
-        True), or the given DEM (condition False / a plain `dem`)."""
+        True), or the given DEM (condition False / a plain `dem`). A pit is
+        filled up to the lowest level at which water can leave through an
+        open edge (`free_edges`); the closed edges are walls. A box with no
+        open edge has no pit to fill."""
         cond = self.condition
         if cond == 'auto':
             cond = self.meta is not None
@@ -760,9 +763,23 @@ class FloodConnector(Connector):
             riv = D.river_cells(self.fdir, box, self.burn_min_area_km2)
             z, burnt = D.burn_rivers(z, rc, riv)
             info.update(river_cells=len(riv), burnt_cells=int(burnt.sum()))
-        z, ci = D.condition(z, 'fill', self.fill_min_depth)
+        edges = self.open_edges()
+        if edges:
+            z, ci = D.condition(z, 'fill', self.fill_min_depth, edges)
+        else:
+            # a depression is defined by its spill level at an outlet; a
+            # box without an open edge has none, and its walls hold water
+            ci = dict(depressions=0, changed=0, max_change=0.0)
         info.update(ci)
         return z, info
+
+    def open_edges(self):
+        """The edges of the box where water leaves, as a string of N/E/S/W
+        letters: those the engine opens (a slope that is not NaN), the same
+        set it builds from `free_edges`. The other edges are walls."""
+        slope = dict(self.free_edges)
+        return ''.join(e for e in 'NESW'
+                       if e in slope and not np.isnan(slope[e]))
 
     def _init_engine(self, context, dev):
         from ...flood import FloodEngine

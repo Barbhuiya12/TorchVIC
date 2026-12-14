@@ -544,3 +544,45 @@ def test_upstream_discharge_inflow_map():
     assert p.info['I_inflow'] == pytest.approx(500.0, rel=1e-15)
     assert float(d[13:, 13:].sum()) * DX * DX == pytest.approx(100.0,
                                                                    rel=1e-9)
+
+
+def _walled_basin():
+    """7 x 24 DEM: a closed-looking west wall at 100 m, a basin bed at 20 m,
+    the real pass at 150 m, and a slope falling to the east edge."""
+    z = np.zeros((7, 24))
+    z[:, 0] = 100.0
+    z[:, 1:9] = 20.0
+    z[:, 9] = 150.0
+    z[:, 10:] = np.linspace(120.0, 60.0, 14)[None, :]
+    z[0, :] = z[-1, :] = 400.0
+    return z
+
+
+def test_conditioning_fills_up_to_the_open_edges_only():
+    """A depression is filled to the lowest level at which water can leave
+    through an open edge. With only the east edge open the basin behind the
+    west wall must be filled to the pass (150 m), not to the wall (100 m)."""
+    from torchvic.flood import dem as D
+    z = _walled_basin()
+
+    def cond(free_edges):
+        f = F.FloodConnector(dem=z, dx=DX, backend='engine', condition=True,
+                             fill_min_depth=5.0, free_edges=free_edges)
+        return f.conditioned_dem()
+
+    out, info = cond([('E', 0.001)])
+    assert f"{out[3, 4]:.1f}" == '150.0'             # the pass, 0 m left
+    assert (out == D.condition(z, 'fill', 5.0, 'E')[0]).all()
+    assert info['depressions'] == 1
+    # the west edge is open too: the wall is an outlet and the basin spills
+    # over it, at 100 m
+    out, _ = cond([('W', 0.001), ('E', 0.001)])
+    assert f"{out[3, 4]:.1f}" == '100.0'
+    assert (out == D.condition(z, 'fill', 5.0, 'WE')[0]).all()
+    # a NaN slope is a closed edge for the engine, so for the conditioning
+    out, _ = cond([('W', float('nan')), ('E', 0.001)])
+    assert f"{out[3, 4]:.1f}" == '150.0'
+    # no open edge: no outlet, nothing is a depression, the DEM is kept
+    out, info = cond([])
+    assert (out == z).all()
+    assert info['depressions'] == 0 and info['changed'] == 0
