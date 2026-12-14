@@ -106,6 +106,11 @@ class VicWurCropSystConnector(WurConnector):
         if cropsyst is None or tile is None:
             raise CouplingError('%s: give cropsyst and tile' % self.name)
         self.cfg = dict(cropsyst)
+        if cse.check_nitrogen(self.cfg.get('nitrogen', False)):
+            raise CouplingError(
+                '%s: nitrogen is not available in this connector (it needs '
+                'the VIC layer temperature and exports no soil nitrogen); '
+                'set nitrogen: false in the cropsyst block' % self.name)
         if 'tiles' not in self.cfg or 'tile_cell' not in self.cfg:
             raise CouplingError('%s: cropsyst needs tiles and tile_cell '
                                 '(the crop tiles and their cells)'
