@@ -306,6 +306,17 @@ class Runtime(object):
                     'would need water not yet computed; give the connection '
                     'lag: 1' % (c['from'], c['to'], self.time.intervals[p],
                                 self.time.intervals[q]))
+        for c in self.cfg['connections']:
+            p, var = c['from'].split('.')
+            if int(c.get('lag', 0)) > 1 and \
+                    self.connectors[p].info().output(var).kind == 'state':
+                # a lag of N consumer intervals reaches back (N - 1) of them,
+                # which are (N - 1) dt_consumer / dt_producer producer
+                # exports (rounded up), and one more for the state at its end
+                dc = self.time.intervals[c['to'].split('.')[0]]
+                dp = self.time.intervals[p]
+                n = -(-((int(c['lag']) - 1) * dc) // dp) + 1
+                self.state.keep(p, var, max(n, 2))
         self.initialized = True
         ck = self.cfg['checkpoint'].get('restart_from')
         if ck:
@@ -386,7 +397,7 @@ class Runtime(object):
                 if lag == 0 and p in proposals:
                     v = proposals[p].exports.get(var)
                 else:
-                    v = self.state.get(p, var)
+                    v = self.state.get(p, var, max(lag, 1), t, dt)
                 if v is None:
                     continue
                 v = self.mapper.apply(v, so.grid, si.grid, so.units,
@@ -605,7 +616,7 @@ class Runtime(object):
         # ---- commit: all or nothing (every check is over) ----
         for m, prop in proposals.items():
             self.connectors[m].commit(prop, contexts[m])
-            self.state.accept(m, prop.exports)
+            self.state.accept(m, prop.exports, prop.t0)
             self.backends.record(m, prop.backend or str(
                 self.backends.chosen.get(m)))
             self.outputs_mgr.commit(m, prop)
@@ -1095,7 +1106,7 @@ class DayCoupler(object):
     def commit_outputs(self):
         rt = self.rt
         for name, prop in self.done:
-            rt.state.accept(name, prop.exports)
+            rt.state.accept(name, prop.exports, prop.t0)
             rt.backends.record(name, prop.backend or str(
                 rt.backends.chosen.get(name)))
             rt.outputs_mgr.commit(name, prop)

@@ -139,6 +139,13 @@ output:
   ledger: true
 ```
 
+`lag: N` is counted in intervals of the consumer. A flux connection delivers the
+water of the window N intervals earlier. A state connection at lag 1 delivers the
+producer's last accepted export; at lag N the export that was the last accepted one
+when the consumer read N - 1 of its intervals earlier (until there is one the input
+is absent). With equal intervals that is the export N - 1 producer intervals before
+the last accepted one.
+
 `${VAR}` in any string is replaced from the environment (unset: an error).
 Relative `global_param`, `dir`, `path`, `restart_from` and `file` are taken
 from the configuration file's directory.
