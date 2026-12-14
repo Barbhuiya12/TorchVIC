@@ -55,7 +55,7 @@ tests/oracle/ref_cropsyst_phenology.cpp, which drives the compiled reference obj
 - Parameter adjustments ([adjustment:n] in the .crp, event_scheduler_crop.cpp:120-150) overwrite a
   thermal time temperature on (synchronised stage day + offset), after that day's accumulation
   (Crop_common::start_day runs after the thermal time, crop_cropsyst.cpp:1997-2001). Adjustments of
-  other parameters are not part of E6 and are ignored here.
+  other parameters are not part of E6 and are not applied here; the build warns and names them.
 
 Scope: the thermal-time events of annual crops and of fruit trees (Crop_orchard_fruit::
 thermal_time_event: fructescence, veraison, rapid fruit growth). The perennial life cycle
@@ -74,6 +74,7 @@ from __future__ import annotations
 
 import math
 import re
+import warnings
 from typing import NamedTuple
 
 import torch
@@ -360,6 +361,7 @@ def phenology_params(crops: IniTable, device=None, dtype=torch.float64) -> Pheno
     offset = torch.zeros((n, max(A, 1)), dtype=torch.long)
     param = torch.full((n, max(A, 1)), -1, dtype=torch.long)
     value = torch.zeros((n, max(A, 1)), dtype=dtype)
+    skipped: dict = {}
     if A:
         valid = crops.valid["adjustment"].cpu()
         P = crops.params
@@ -378,11 +380,20 @@ def phenology_params(crops: IniTable, device=None, dtype=torch.float64) -> Pheno
                 m = re.search(r"\[([^\]]*)\]", text)
                 key = m.group(1) if m else text.strip()
                 if key not in ADJ_PARAM or phen not in STAGE_LABELS:
+                    # the reference sets any named crop parameter; this port applies only the
+                    # thermal time temperatures, so say what is left out
+                    skipped.setdefault(key.lstrip("[").strip() or text.strip(), set()).add(i)
                     continue
                 stage[i, j] = STAGE_LABELS.index(phen)
                 offset[i, j] = int(P["adjustment.event_offset"][i, j])
                 param[i, j] = ADJ_PARAM[key]
                 value[i, j] = float(P["adjustment.value"][i, j])
+    if skipped:
+        warnings.warn(
+            "crop file [adjustment] events that set a parameter other than the thermal time "
+            "temperatures are not applied (the reference applies any named parameter): "
+            + ", ".join(f"{k} ({len(v)} crop file(s))" for k, v in sorted(skipped.items())),
+            UserWarning, stacklevel=2)
 
     def t(x):
         return x.to(device=dev)
