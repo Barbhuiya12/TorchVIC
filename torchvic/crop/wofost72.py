@@ -157,7 +157,9 @@ class Wofost72:
 
     params   CropParams (N cells)
     mode     'pp' | 'external' | 'cwb'
-    max_days number of daily steps to allocate leaf-cohort storage for
+    max_days number of daily steps to allocate leaf-cohort storage for (max_days + 2
+             columns per cell). Cells that have finished may run beyond it; a cell still
+             growing when the store is full raises ValueError
     balance_check  'raise' (default): every day reads the carbon balance and raises
              CarbonBalanceError; 'flag': no read, the caller takes `carbon_balance_flag`
              (see the module docstring)
@@ -561,17 +563,27 @@ class Wofost72:
         upd('sai', wst * p.SSATB(dvs))
         # ---- leaves
         nsl = t + 1
-        lv = s['lv'][:, :nsl]
-        cum = torch.cumsum(lv, 1)
-        lv_new = torch.minimum(lv, torch.clamp(cum - r['drlv'][:, None], min=0.))
-        s['lv'][:, :nsl] = torch.where(act[:, None], lv_new, lv)
-        age = s['lvage'][:, :nsl]
-        s['lvage'][:, :nsl] = torch.where(act[:, None], age + r['fysage'][:, None], age)
-        s['lv'][:, nsl] = torch.where(act, r['grlv'], z)
-        s['sla'][:, nsl] = torch.where(act, r['slat'], z)
-        s['lvage'][:, nsl] = 0.
-        lvn = s['lv'][:, :nsl + 1]
-        lasum = (lvn * s['sla'][:, :nsl + 1]).sum(1)
+        if nsl + 1 > s['lv'].shape[1]:
+            # the cohort store is full: only cells that are finished may go on (their leaf
+            # state is frozen by `act`); a growing cell has no room for the new cohort
+            if bool(act.any()):
+                raise ValueError('max_days=%d is too short: a crop is still growing on day %d; '
+                                 'the leaf-cohort store holds max_days + 2 days'
+                                 % (self.maxd, t + 1))
+            lvn = s['lv']
+            lasum = (lvn * s['sla']).sum(1)
+        else:
+            lv = s['lv'][:, :nsl]
+            cum = torch.cumsum(lv, 1)
+            lv_new = torch.minimum(lv, torch.clamp(cum - r['drlv'][:, None], min=0.))
+            s['lv'][:, :nsl] = torch.where(act[:, None], lv_new, lv)
+            age = s['lvage'][:, :nsl]
+            s['lvage'][:, :nsl] = torch.where(act[:, None], age + r['fysage'][:, None], age)
+            s['lv'][:, nsl] = torch.where(act, r['grlv'], z)
+            s['sla'][:, nsl] = torch.where(act, r['slat'], z)
+            s['lvage'][:, nsl] = 0.
+            lvn = s['lv'][:, :nsl + 1]
+            lasum = (lvn * s['sla'][:, :nsl + 1]).sum(1)
         upd('lasum', lasum)
         lai = s['lasum'] + s['sai'] + s['pai']
         upd('lai', lai)
