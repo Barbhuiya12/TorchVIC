@@ -112,6 +112,55 @@ _WALL = 1.0e7
 _RAIN, _POINT, _OUT, _CLAMP, _NSTEP, _DTMIN, _DTMAX, _CFLMIN = range(8)
 
 
+def _check_step_parameters(**p):
+    """Refuse step parameters that hang the run, give NaN depths or silently
+    disable part of the physics.
+
+    The adaptive step is dt = min(max_dt, cfl dx / sqrt(g h)) (`_dt_cfl`)
+    and `run` ends an interval when the summed dt reaches T. On an engine
+    without this check:
+
+    - max_dt or cfl <= 0 or NaN, dx < 0, g < 0 or NaN: dt is zero, negative
+      or NaN, the clock never advances and `run` never returns.
+    - max_dt = inf: the two LISFLOOD-FP schemes give NaN depths; the
+      'torchvic' scheme clips the step to the interval, so a whole interval
+      can be one step and the result changes.
+    - cfl = inf: no CFL limit, max_dt alone sets the step.
+    - dx = 0 or NaN: the cell area is zero or NaN and the first `run` fails
+      on its runoff; dx = inf: the area is infinite and no rain reaches a
+      cell.
+    - depth_thresh < 0: NaN depths; NaN makes every wet/dry test false, so
+      nothing flows.
+    - g = 0: the CFL step is infinite (max_dt caps it) and nothing is
+      accelerated, so no discharge arises.
+    - max_hflow <= 0: the flow depth of every interior face is clamped to
+      zero or less, so the faces carry no discharge and only the open edges
+      still drain, silently. max_hflow = NaN is an undefined bound whose
+      effect depends on the backend (`torch.clamp` ignores it).
+    - theta < 0 or > 1 is not an average of the momenta; NaN gives NaN
+      depths.
+
+    depth_thresh = 0 is a valid wet/dry threshold (LISFLOOD-FP allows it);
+    theta lies in [0, 1]. max_hflow = +inf is the "no cap" value, it
+    reproduces the default bit for bit whenever the flow depth stays below
+    the default cap, so it is allowed; NaN and values <= 0 are not."""
+    for name, v in p.items():
+        if name == 'max_hflow':
+            if not v > 0:
+                raise ValueError(
+                    'max_hflow must be > 0 (inf for no cap), got %r' % v)
+        elif not math.isfinite(v):
+            raise ValueError('%s must be finite, got %r' % (name, v))
+        elif name == 'depth_thresh':
+            if v < 0:
+                raise ValueError('depth_thresh must be >= 0, got %r' % v)
+        elif name == 'theta':
+            if not 0.0 <= v <= 1.0:
+                raise ValueError('theta must be in [0, 1], got %r' % v)
+        elif not v > 0:
+            raise ValueError('%s must be > 0, got %r' % (name, v))
+
+
 class FloodEngine(object):
     """Local-inertial flood model on one structured grid.
 
@@ -146,6 +195,15 @@ class FloodEngine(object):
                  sub-step, the state, sources and ledger stay on the first
                  device, and every result equals the single-GPU float64
                  engine bit for bit. Default None: one device (`device`).
+    cfl, max_dt  step limit dt = min(max_dt, cfl dx / sqrt(g h)); both finite
+                 and > 0
+    depth_thresh wet/dry depth (m), finite and >= 0
+    max_hflow    cap on the flow depth of a face (m), > 0; inf is no cap
+    theta        weight of the semi-implicit momentum average, in [0, 1]
+    g            gravity (m s-2), finite and > 0
+    A value outside these ranges raises ValueError when the engine is built
+    (`_check_step_parameters` says what each does otherwise); dx must be
+    finite and > 0 and `run` needs a finite T > 0.
     """
 
     def __init__(self, dem, dx, manning=0.03, free_edges=None,
@@ -180,6 +238,10 @@ class FloodEngine(object):
         self.cfl, self.max_dt = float(cfl), float(max_dt)
         self.th, self.max_hflow = float(depth_thresh), float(max_hflow)
         self.theta, self.g, self.drycheck = float(theta), float(g), bool(drycheck)
+        _check_step_parameters(dx=self.dx, cfl=self.cfl, max_dt=self.max_dt,
+                               depth_thresh=self.th,
+                               max_hflow=self.max_hflow, g=self.g,
+                               theta=self.theta)
         if end not in ('clip', 'overshoot'):
             raise ValueError("end must be 'clip' or 'overshoot'")
         # 'clip': the last step of an interval ends exactly at its end
@@ -773,8 +835,8 @@ class FloodEngine(object):
         m/s, from the last face discharges), outflow (m3) and the ledger.
         """
         T = float(T)
-        if not T > 0:
-            raise ValueError('T must be > 0')
+        if not (T > 0 and math.isfinite(T)):
+            raise ValueError('T must be finite and > 0')
         dev, dt_ = self.device, self.dtype
         ny, nx, A = self.ny, self.nx, self.area
         if runoff is not None:
