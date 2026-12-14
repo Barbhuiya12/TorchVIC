@@ -335,3 +335,26 @@ def test_sowing_start_with_zero_emergence_sum_raises():
     w = Wofost72(cp, mode='pp', max_days=10, max_duration=[330])
     w.start(_drv(z, 0, 1, torch.float64))
     assert torch.isfinite(w.s['dvs']).all()
+
+
+def test_finished_crops_run_past_leaf_store():
+    """A finished crop does not need leaf-cohort storage: the run may be longer than max_days."""
+    z, meta, sets = _case()
+    dt = torch.float64
+    cp = CropParams.from_sets([sets], n=2, dtype=dt, start_type='sowing')
+    w = Wofost72(cp, mode='pp', max_days=100, max_duration=[60] * cp.n)
+    w.start(_drv(z, 0, 2, dt))
+    for i in range(1, 110):
+        w.advance(_drv(z, i, 2, dt))
+    assert bool(w.done.all())
+
+
+def test_growing_crop_with_short_leaf_store_raises_clear_error():
+    z, meta, sets = _case()
+    dt = torch.float64
+    cp = CropParams.from_sets([sets], n=1, dtype=dt, start_type='sowing')
+    w = Wofost72(cp, mode='pp', max_days=50, max_duration=[330])
+    w.start(_drv(z, 0, 1, dt))
+    with pytest.raises(ValueError, match='max_days=50 is too short'):
+        for i in range(1, 80):
+            w.advance(_drv(z, i, 1, dt))
