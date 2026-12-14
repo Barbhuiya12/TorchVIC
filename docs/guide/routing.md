@@ -55,7 +55,7 @@ uh = rn.pair_unit_hydrographs(torch.as_tensor(pairs.distance, device=dev),
 # runoff [time, cell] in mm per step, cells in the order of `cells`
 ds = xr.open_mfdataset('results/fluxes.*.nc')
 r = (ds.OUT_RUNOFF + ds.OUT_BASEFLOW).values[:, cells[:, 0], cells[:, 1]]
-r = torch.as_tensor(np.nan_to_num(r), device=dev)
+r = torch.as_tensor(np.nan_to_num(r), dtype=torch.float64, device=dev)   # the history is float32, the hydrographs float64
 q = rn.route_network(r, pairs, uh, torch.as_tensor(area[cells[:, 0], cells[:, 1]], device=dev), dt)
 print(q.shape)                                                  # [time, gauge], m3/s
 ```
