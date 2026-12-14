@@ -327,7 +327,7 @@ def modules(global_path, case, group='vicwur', nsteps=None, device='cpu',
                 gw_frac={'forcing': q['GROUNDWATER']},
                 cons_frac={'forcing': q['CONSUMPTION']}, active=act,
                 soil=dict(resid_mm=soil['resid'][:, -1] * soil['depth'][:, -1]
-                          * 1000.), gwm=gwm, **G)
+                          * 1000.), gwm=gwm, mode=mode, **G)
         if _gb(g, 'REMOTE_WITHDRAWAL'):
             mods['vicwur_wateruse_remote'] = dict(
                 params=inp.remote, exact=(mode == 'exact'), **G)

@@ -505,7 +505,10 @@ class CascadeRouter(object):
         wu_nonrenewable.c:254-289 and irr_use.c:166-195). Volumes in
         m3 s-1 per cell. With no water in the bins a return is spread as
         ret / (L - 1) per bin in `exact` (:513-517), ret / (R - lo) in
-        `fixed`; a withdrawal from empty bins sets the error flag that C
+        `fixed`. For lo = 0 the C spread puts ret * R / (L - 1) into the
+        ring, more than is returned, and `fixed` exactly ret; for the
+        future bins (lo = nsub) R - lo = L - 1 and both agree. A
+        withdrawal from empty bins sets the error flag that C
         log_errs on (:500-503). Returns that flag per cell. Call
         recompute() after."""
         S = self.ring_sum(cells, lo)

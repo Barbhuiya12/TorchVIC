@@ -172,7 +172,7 @@ def forcing_arrays(nd=NDAYS + 3):
                 cons_frac=np.full((nd, N, 5), 0.4))
 
 
-def module_cfgs(use=NAMES, group='tv21a'):
+def module_cfgs(use=NAMES, group='tv21a', local_mode='exact'):
     f = forcing_arrays()
     cfg = {}
     cfg['vicwur_routing'] = dict(
@@ -190,6 +190,8 @@ def module_cfgs(use=NAMES, group='tv21a'):
         gw_frac={'series': f['gw_frac'].tolist()},
         cons_frac={'series': f['cons_frac'].tolist()},
         soil=dict(resid_mm=[30.0] * N), group=group)
+    if local_mode is not None:
+        cfg['vicwur_wateruse_local']['mode'] = local_mode
     cfg['vicwur_wateruse_remote'] = dict(edges=EDGES, exact=True, group=group)
     cfg['vicwur_nonrenew'] = dict(group=group)
     cfg['vicwur_efr'] = dict(
@@ -201,12 +203,12 @@ def module_cfgs(use=NAMES, group='tv21a'):
 
 
 def build(device, use=NAMES, group='tv21a', ndays=NDAYS, restart=None,
-          ledger=True):
+          ledger=True, local_mode='exact'):
     win = Window(device, use, group, ndays=ndays)
     registry.register('tv21a_window', lambda **c: win, 'test',
                       replace=True)
     mods = {'vic': dict(connector='tv21a_window')}
-    for k, c in module_cfgs(use, group).items():
+    for k, c in module_cfgs(use, group, local_mode).items():
         mods[k] = dict(connector=k, **c)
     cfg = dict(run=dict(device=device, log=False), modules=mods,
                connections=[])
@@ -268,6 +270,32 @@ def _bad(name, **over):
     c = dict(c, group=VC.WurGroup('x'), **over)
     with pytest.raises(CouplingError):
         registry.get(name).make(**c)
+
+
+@pytest.mark.parametrize('local_mode,expect', [(None, 'fixed'),
+                                                ('fixed', 'fixed'),
+                                                ('exact', 'exact')])
+def test_local_use_ring_return_follows_the_mode(monkeypatch, local_mode,
+                                                expect):
+    """Local water use hands its mode (default `fixed`) to the ring edit."""
+    from torchvic.model.routing_cascade import CascadeRouter
+    seen = []
+    orig = CascadeRouter.scale_prop
+
+    def spy(self, cells, *a, **kw):
+        seen.append(kw['mode'])
+        return orig(self, cells, *a, **kw)
+    monkeypatch.setattr(CascadeRouter, 'scale_prop', spy)
+    m, _ = build('cpu', use=NAMES, local_mode=local_mode)
+    assert m.runtime.connectors['vicwur_wateruse_local'].mode == expect
+    with torch.inference_mode():
+        m.initialize().run()
+        m.finalize(write=False)
+    assert seen and set(seen) == {expect}
+
+
+def test_local_use_mode_is_validated():
+    _bad('vicwur_wateruse_local', mode='bogus')
 
 
 def test_config_validation():

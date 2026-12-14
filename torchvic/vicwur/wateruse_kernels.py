@@ -5,8 +5,9 @@ path of `vicwur_wateruse_local.sweep_slot` does after the river availability
 sum: wateruse.wu_local_step (demand split, cell totals, EFR share of the
 river, local-dam availability, the pro-rata division, withdrawals,
 consumption, returns, deficit payback, local-dam withdrawal) and the ring
-edit of wu_run_local.c:469-540 (CascadeRouter.scale_prop in exact mode, then
-recompute, kept only where the cell withdraws or returns), in one launch.
+edit of wu_run_local.c:469-540 (CascadeRouter.scale_prop in the connector's
+mode, then recompute, kept only where the cell withdraws or returns), in one
+launch.
 It also writes the cell terms of the connector's ledger rows into per-cell
 buffers that the connector sums once per step.
 
@@ -146,7 +147,7 @@ def wu_local_kernel(
         dst_ptr, dact_ptr, dslot_ptr, dhas_ptr,
         dgw_ptr, dsf_ptr, wgw_ptr, wsf_ptr, wdm_ptr, ret_ptr, con_ptr,
         cgw_ptr, acc_ptr,
-        R: tl.constexpr, L: tl.constexpr, NSUB: tl.constexpr,
+        R: tl.constexpr, DIV: tl.constexpr, NSUB: tl.constexpr,
         GWM: tl.constexpr, EFR: tl.constexpr, DAM: tl.constexpr,
         REPSUM: tl.constexpr, BW: tl.constexpr, BLOCK: tl.constexpr):
     c = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
@@ -363,8 +364,10 @@ def wu_local_kernel(
         new = tl.where(valid, new, st0)
         tl.store(dst_ptr + slot, new, mask=m & has)
         idam = tl.where(has, _mul(st0 - new, M3), zero)
-    # -- the ring edit (wu_run_local.c:469-540): scale_prop(lo=0, exact)
-    #    and recompute, where the cell withdraws or returns
+    # -- the ring edit (wu_run_local.c:469-540): scale_prop(lo=0) and
+    #    recompute, where the cell withdraws or returns. A return into an
+    #    empty ring is spread as q_r / DIV per bin: DIV = L - 1 in exact
+    #    mode (the C code), R in fixed mode (the whole return enters)
     q_w = _div(_mul(_div(cs, MM), area), dtv)
     q_r = _div(_mul(_div(rr, MM), area), dtv)
     wpos = q_w > 0
@@ -386,7 +389,7 @@ def wu_local_kernel(
         q = q0
         q = tl.where(wpos & posr, q - _mul(q_w, _div(q0, tot_r)), q)
         q = tl.where(rpos & posr, q + _mul(q_r, _div(q0, tot_r)), q)
-        q = tl.where(rpos & (~posr), q + _div(q_r, zero + (L - 1)), q)
+        q = tl.where(rpos & (~posr), q + _div(q_r, zero + DIV), q)
         q = tl.where(gate_r & (q < 0), zero, q)
         tl.store(ring_ptr + pi * NTOT + p, q, mask=m & gate_r)
         if i < NSUB:
@@ -447,10 +450,13 @@ def last_pow2(n):
 
 
 def wu_local(r, s0, C, dt, asum, dem, gfr, cf, act, acc, outs, agw=None,
-             efr_q=None, dam=None, cgw=None, gwm=False, block=64):
+             efr_q=None, dam=None, cgw=None, gwm=False, exact=False,
+             block=64):
     """One level [s0, s0 + C) of the local water use. outs: (dgw, dsf, wgw,
     wsf, wdm, returned, consumed) [N, 5] written in place; dam: (storage,
-    active, slot [C], has [C]) or None; acc [8, N] ledger buffer."""
+    active, slot [C], has [C]) or None; acc [8, N] ledger buffer. exact: the
+    C spread of a return into an empty ring (CascadeRouter.scale_prop's
+    mode)."""
     dgw, dsf, wgw, wsf, wdm, ret, con = outs
     dt = _f32_exact(dt)
     z = asum if asum is not None else acc
@@ -466,7 +472,8 @@ def wu_local(r, s0, C, dt, asum, dem, gfr, cf, act, acc, outs, agw=None,
             dst, dact, dslot, dhas,
             dgw, dsf, wgw, wsf, wdm, ret, con,
             z if cgw is None else cgw, acc),
-           dict(R=r.R, L=r.L, NSUB=r.nsub, GWM=bool(gwm),
+           dict(R=r.R, DIV=(r.L - 1) if exact else r.R, NSUB=r.nsub,
+                GWM=bool(gwm),
                 EFR=efr_q is not None, DAM=dam is not None,
                 REPSUM=asum is None, BW=last_pow2(r.R), BLOCK=block))
 

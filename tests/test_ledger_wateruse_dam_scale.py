@@ -22,8 +22,8 @@ BIG_HM3 = 4.0e5            # the local dam's capacity: 4e11 m3
 def _run_big_dam(monkeypatch, device):
     orig = T.module_cfgs
 
-    def cfgs(use=T.NAMES, group='tv21a'):
-        c = copy.deepcopy(orig(use, group))
+    def cfgs(use=T.NAMES, group='tv21a', local_mode='exact'):
+        c = copy.deepcopy(orig(use, group, local_mode))
         c['vicwur_dams']['dams']['capacity'][2] = BIG_HM3
         return c
     monkeypatch.setattr(T, 'module_cfgs', cfgs)
