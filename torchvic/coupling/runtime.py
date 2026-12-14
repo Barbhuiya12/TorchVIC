@@ -1009,6 +1009,31 @@ class Runtime(object):
         return self
 
     def report(self):
+        """The run's report (run_report.json). `timing` is wall-clock time
+        between the points of a step, without a device synchronisation: on a
+        GPU a timer holds kernel-launch time, plus the wait of a launch that
+        finds the device's queue of pending launches full, plus the wait of
+        any host read that falls inside it. The step's host copy is in
+        `ledger_s` with `ledger.speculate: 0` and `check_every: 1`, in
+        `commit_s` with `check_every` > 1, and in none of the four timers in
+        a speculative window (`speculate: auto` on a GPU, or N), whose one
+        copy is made outside the step; there the four add up to less than the
+        run time. In a window with few kernels per step the four hold launch
+        time only (unless a connector reads the device itself, or
+        `run.keep_outputs_on: host` is set, below); with many kernels per
+        window the queue fills, the wait of the launches that find it full
+        lands in the timer of the call that launches (mostly `compute_s`), and
+        `compute_s` holds device time too: only the wait for the queue left at
+        the end of the window is outside the four. A host read made inside the
+        step by a connector is in the timer of its call; so is the read of a
+        lag-0 cycle, once per round after the first (`compute_s`).
+        `run.keep_outputs_on: host` is such a read: the step's commit copies
+        each kept series to the host, so on a GPU its wait is in `commit_s` on
+        every step in every mode, a window included (a window holds the calls
+        of the output sinks, not this copy), and `commit_s` then holds device
+        time too.
+        The cost of the ledger is the wall time of a run compared with
+        `ledger: {enabled: false}` (docs/performance.md, Notes)."""
         return dict(t=self.time.t, t_end=self.time.t_end, tick=self.tick,
                     backends=self.backends.report(), timing=dict(self.timing),
                     ledger={m: self.ledger.totals(m)

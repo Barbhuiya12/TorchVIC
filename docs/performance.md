@@ -210,6 +210,61 @@ the physics of a run that writes six variables.
 * With daily forcing the MTCLIM disaggregation runs on the device, which adds to
   the run time. The benchmark above uses 3-hourly forcing.
 * On a CPU TorchVIC is slower than VIC ([Known limitations](about/limitations.md)).
+* The timing block of a coupled run's `run_report.json` (`compute_s`,
+  `validate_s`, `ledger_s`, `commit_s`) is wall-clock time between the points
+  of a step, with no device synchronisation. On a GPU a timer holds the time to
+  launch the kernels, plus the wait of any launch that finds the device's queue
+  of pending launches full (a launch blocks until there is room), plus the wait
+  of a host read of the device. The wait of a host read is in the timer in
+  which the host reads the device, which depends on the ledger mode:
+    * `speculate: 0` and `check_every: 1`: the step's one host copy (the
+      ledger's terms and the connectors' device flags) is in `ledger_s`. It
+      waits for every kernel still queued, so `ledger_s` holds the device's
+      compute time that is not already waited for inside a launch, and the four
+      timers add up to the run time (less the loop's own work between the
+      steps).
+    * `check_every: N` with N > 1 (ledger on): the checks of N steps are read
+      together, in the step that ends the N, and that copy is in `commit_s`;
+      `ledger_s` stays small. A device flag that asks for a redo is read in
+      its own step, in `ledger_s`.
+    * `speculate: auto` (the default; 31 days of base ticks on a GPU) and
+      `speculate: N`: the steps of a window defer every check. The window's one
+      host copy and the snapshot of its start are made outside the step, so
+      they are in none of the four timers, and the sum of the four is smaller
+      than the run time by at least the time of that copy and snapshot. What
+      the four hold otherwise depends on how many kernels a window queues.
+      With few kernels per step the queue does not fill, the four hold launch
+      time only (unless a connector reads the device itself, or
+      `run.keep_outputs_on: host` is set, last item), and the device's compute
+      time is in none of them. With many kernels per
+      window the queue fills before the window ends, the wait of the launches
+      that find it full is in the timer of the call that launches, mostly
+      `compute_s`, so `compute_s` holds device time too, and only the wait for
+      the queue left at the end of the window (the copy) is outside the four.
+      The default GPU run is a window of 31 steps; which of the two it is
+      depends on the connectors. This mode was timed with a test connector of
+      few kernels per step, not with a kernel-heavy run such as VIC or routing.
+    * In every mode, a host read made inside the step by something other than
+      the ledger is in the timer of the call that makes it. A lag-0 cycle
+      (`iterate`) reads the device once per round after the first (the first
+      round has nothing to compare with, so a cycle that converges in R rounds
+      makes R - 1 reads) to compare the members' exports, in `compute_s`; a
+      connector that reads a value to the host in `compute`, `validate` or
+      `commit` puts that wait in `compute_s`, `validate_s` or `commit_s`.
+      `run.keep_outputs_on: host` is such a read: the step's commit copies
+      each kept series to the host, so on a GPU that wait is in `commit_s` on
+      every step in every mode, the default window included (a window holds
+      the calls of the output sinks, not this copy). The copy waits for the
+      kernels still queued, so `commit_s` then holds the device's compute
+      time, and the window case above (the four hold launch time only) does
+      not apply. With the default `device` the kept series stay on the device
+      and this read does not exist.
+
+  So the four timers are not the cost of a step in general. To judge the cost
+  of the ledger, compare the wall time of a run with that of the same run with
+  `ledger: {enabled: false}`. On a CPU `speculate: auto` is off and there is no
+  queue to wait for, so the four timers are the time spent in each part; an
+  explicit `speculate: N` on a CPU still keeps the window's check out of them.
 * `--gpus N` splits the cells into N shards, one process per GPU, and merges the
   output ([Running the model](guide/running.md)). Multi-GPU runs were not timed
   for 0.4.7. Each process repeats the fixed costs of start-up and input reading,
