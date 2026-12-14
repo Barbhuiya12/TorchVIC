@@ -163,14 +163,45 @@ def trailing_mean(x, w):
     MetSim takes this mean (30 days for the temperature range, 90 for the
     precipitation) over the record preceded by a state file of earlier days.
     Without one the first days see a shorter window.
+
+    A day whose value is missing (NaN, or infinite) is left out of the
+    windows that reach it, and the mean is taken over the days that are
+    there. A running sum would carry the gap into every later day of the
+    record, 250 of 400 days for one gap on day 150, where the window itself
+    reaches 30 or 90. A window with no day at all gives NaN. For a record
+    with no gap the result is what the plain running-sum difference gives,
+    bit for bit.
     """
     n = x.shape[-1]
+    ok = torch.isfinite(x)
     zero = torch.zeros_like(x[..., :1])
-    cs = torch.cat([zero, torch.cumsum(x, -1)], -1)          # cs[i] = sum x[:i]
+    cs = torch.cat([zero, torch.cumsum(torch.where(ok, x, zero), -1)], -1)
+    cc = torch.cat([torch.zeros_like(ok[..., :1], dtype=torch.long),
+                    torch.cumsum(ok.long(), -1)], -1)   # finite days in x[:i]
     i = torch.arange(1, n + 1, device=x.device)
     lo = torch.clamp(i - w, min=0)
-    cnt = (i - lo).to(x.dtype)
-    return (cs[..., 1:] - torch.index_select(cs, -1, lo)) / cnt
+    cnt = (cc[..., 1:] - torch.index_select(cc, -1, lo)).to(x.dtype)
+    tot = cs[..., 1:] - torch.index_select(cs, -1, lo)
+    return torch.where(cnt > 0, tot / torch.clamp(cnt, min=1.0),
+                       torch.full_like(tot, float('nan')))
+
+
+def _rms_change(new, old):
+    """Root-mean-square change between two passes, per cell, over the days
+    where both are finite.
+
+    A missing day has a NaN dewpoint; left in the mean it makes the whole
+    cell's rms NaN, `NaN > tol` is False, and the iteration would stop after
+    one pass for every day of the cell. A cell with no gap takes the plain
+    mean, so its pass count is unchanged.
+    """
+    d2 = (new - old) ** 2
+    ok = torch.isfinite(d2)
+    n = ok.sum(-1)
+    part = torch.where(ok, d2, torch.zeros_like(d2)).sum(-1) \
+        / torch.clamp(n, min=1).to(d2.dtype)
+    part = torch.where(n > 0, part, torch.full_like(part, float('nan')))
+    return torch.sqrt(torch.where(ok.all(-1), d2.mean(-1), part))
 
 
 #: How many days of the year `solar_geometry` computes at once.
@@ -385,6 +416,9 @@ def srad_humidity(tmax, tmin, tday, prec_mm, yday, geom, vp_in=None,
     b = B0 + B1 * torch.exp(-B2 * sm_dtr)
     tfmax = 1.0 - 0.9 * torch.exp(-b * torch.pow(dtr, C_RAD))
     tfmax = torch.where(prec_mm > sw_prec_thresh, tfmax * rain_scalar, tfmax)
+    # A day with no precipitation value has no known rain correction: the
+    # comparison above would read it as dry, so the estimate is left missing.
+    tfmax = torch.where(torch.isnan(prec_mm), prec_mm, tfmax)
 
     if srad_in is not None:
         # a 24-hour mean as observed, as a daylight mean
@@ -422,12 +456,12 @@ def srad_humidity(tmax, tmin, tday, prec_mm, yday, geom, vp_in=None,
         tdew_old = tmin
         sw, _tf, _tt = shortwave(svp(tdew_old))
         tdew, _ = tdew_of(sw)
-        active = torch.sqrt(((tdew - tdew_old) ** 2).mean(-1)) > tdew_tol
+        active = _rms_change(tdew, tdew_old) > tdew_tol
         it = 1
         while bool(active.any()) and it < max_iter:
             sw, _tf, _tt = shortwave(svp(tdew))
             new, _ = tdew_of(sw)
-            rm = torch.sqrt(((new - tdew) ** 2).mean(-1))
+            rm = _rms_change(new, tdew)
             tdew = torch.where(active.unsqueeze(-1), new, tdew)
             active = active & (rm > tdew_tol)
             it += 1

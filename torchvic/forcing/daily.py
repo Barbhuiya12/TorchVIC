@@ -175,6 +175,50 @@ def daily_to_subdaily(days, start, lat, lng, elev, steps_per_day=24,
     `annual_prcp_mm` is accepted and unused: the precipitation total is the
     trailing 90 days of the record itself.
 
+    With the humidity and radiation estimated, a missing day (NaN) in
+    `tmax`, `tmin` or `prcp` stays missing and does not spread along the
+    record. The shortwave and the cloud fraction (`tskc`) of that day are
+    NaN, and so is `prcp` for a gap in `prcp`.
+    Air temperature and pressure are NaN only for a gap in `tmax` or
+    `tmin`, and then for the 24 hours of the two stretches of the hourly
+    curve that meet at the gap day's extreme: from that day's minimum to the
+    next day's minimum for `tmax`, from the previous day's maximum to that
+    day's maximum for `tmin`. Vapour pressure and longwave are NaN for the
+    24 hours either side of the gap day's own value, because the hourly
+    interpolation joins it to both neighbouring days. The days after the
+    gap whose window contains it (the 29 following a `tmax` or `tmin` gap
+    in the 30-day temperature-range mean, the 89 following a `prcp` gap in
+    the 90-day precipitation mean) use the mean of the days present in the
+    window, so their shortwave, vapour pressure and longwave differ from
+    the record without the gap. The days before the gap and the days beyond
+    those windows equal the record without the gap (beyond them to the
+    round-off of the running sums, below 1e-9 in W/m2 and Pa).
+
+    An observed `shortwave` or `vp` is not estimated, so it keeps its value
+    on the gap day and what rests on it does not go missing with it. With
+    both observed, a gap in `tmax` or `tmin` leaves the shortwave, `tskc`
+    and vapour pressure finite at every step and makes only air
+    temperature, pressure and longwave NaN (air temperature and pressure
+    for the 24 hours above, the longwave at the same steps), and a gap in
+    `prcp` makes only `prcp` NaN. With only `shortwave` observed, the
+    shortwave stays finite and a `prcp` gap makes only `prcp` NaN; a
+    `tmax` or `tmin` gap still leaves the estimated vapour pressure and
+    longwave NaN for the 48 hours above, and `tskc`, which is inferred
+    from the shortwave and the vapour pressure, NaN on the gap day. With
+    only `vp` observed, the vapour pressure stays finite, the shortwave and
+    `tskc` are NaN on the gap day as above, and the longwave is NaN at the
+    steps where the air temperature or `tskc` is. The days after a gap
+    then differ from the record without it only through what is still
+    estimated: not at all with both observed; with only `shortwave`
+    observed, in `tskc`, the vapour pressure and the longwave from the gap
+    day through the 89 days after a `prcp` gap (the humidity estimate reads
+    the 90-day precipitation mean; the hourly vapour pressure and longwave
+    also on the hours of the neighbouring days that interpolate to those
+    days); with only `vp`
+    observed, in the shortwave, `tskc` and longwave of the 29 days after a
+    `tmax` or `tmin` gap (the radiation estimate reads the 30-day
+    temperature-range mean).
+
     `start` is a `datetime.date`, `lat`/`lng`/`elev` are scalars or
     `[cell]`, and the returned dict holds `[cell, nday * steps_per_day]`
     tensors keyed by the names `torchvic`'s readers use: tair, prcp, press,
