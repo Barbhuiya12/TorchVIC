@@ -86,6 +86,17 @@ def _fix_path(path, log):
     return path
 
 
+def image_domain(gp, say=None):
+    """The image domain of global file `gp`, its active set taken the way VIC
+    takes it: from `run_cell` in the parameter file, which need only lie
+    inside the domain mask (get_global_domain.c:53-78). Built from the mask
+    alone, a set-up that runs a basin inside a larger mask would be refused
+    as a different basin."""
+    say = say or (lambda *a: None)
+    return ImageDomain(_fix_path(gp.domain_file, say), names=gp.domain_vars,
+                       params=_fix_path(gp.params_file, say))
+
+
 def requested_outvars(gp):
     """The OUT_* names global file `gp`'s OUTFILE streams ask for
     (basin.simulate's `out_vars`), or None -- no extra row -- when it has no
@@ -1623,8 +1634,7 @@ def load(global_file, device=None, dtype=torch.float64, steps=0, daily=False,
     options = image_options(gp, log=say, no_energy=no_energy)
 
     if not is_classic:
-        dom = ImageDomain(_fix_path(gp.domain_file, say),
-                          names=gp.domain_vars)
+        dom = image_domain(gp, say)
         par = ImageParams(_fix_path(gp.params_file, say), dom)
         fc = ImageForcing(gp.forcing_prefix, dom, force_type=gp.force_type)
     say(str(dom)); say(str(par))

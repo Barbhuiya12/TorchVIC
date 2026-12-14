@@ -123,7 +123,6 @@ def run_sharded(args, log=print):
     import torch.multiprocessing as mp
     from .. import case as _case
     from ..io import history, state_file
-    from ..io.domain import ImageDomain
     from ..io.global_param import GlobalParam
     from ..io.params import check_run_cell
     path = args.input
@@ -199,8 +198,7 @@ def run_sharded(args, log=print):
         data = [torch.load(os.path.join(tmp, 'data_%d.pt' % i))
                 for i in range(n)]
         if streams:
-            dom = ImageDomain(_case._fix_path(gp.domain_file, log),
-                              names=gp.domain_vars)
+            dom = _case.image_domain(gp, log)
             for rec in res[0]['records']:
                 rec.data = shard.merge_data([d[rec.stream.prefix]
                                              for d in data],
@@ -209,8 +207,7 @@ def run_sharded(args, log=print):
                                               log=log)
         plan = res[0]['plan']
         if plan is not None and res[0]['state']:
-            dom = ImageDomain(_case._fix_path(gp.domain_file, log),
-                              names=gp.domain_vars)
+            dom = _case.image_domain(gp, log)
             shard.merge_state_files(
                 [os.path.join(tmp, 'state_%d.nc' % i) for i in range(n)],
                 [(r['rows'], r['cols']) for r in res], plan[2],

@@ -77,6 +77,33 @@ def read(path, **kw):
             return ds.load()
 
 
+def read_vars(path, names, **kw):
+    """Only the variables `names` of the file (and the coordinates they sit
+    on), as an in-memory dataset; no handle is left open.
+
+    `read` inflates every variable, and a parameter file inflates to gigabytes
+    on a large domain. A caller that needs one field -- the `run_cell` that
+    selects the active cells -- asks for that field and nothing else is
+    decoded.
+    Names the file does not hold are left out, so the caller can test for
+    them. Inside `preloaded` the answer is cut from the dataset already in
+    memory.
+    """
+    import xarray as xr
+    path = os.fspath(path)
+    names = list(names)
+    with _LOCK:
+        key = _key(path, kw)
+        if key in _MEM:
+            ds = _MEM[key]
+            return ds[[n for n in names if n in ds]].copy(deep=False)
+        if key in _OPEN:
+            with _copy(key) as ds:
+                return ds[[n for n in names if n in ds]].load()
+        with xr.open_dataset(path, **kw) as ds:
+            return ds[[n for n in names if n in ds]].load()
+
+
 @contextlib.contextmanager
 def preloaded(path, ds):
     """Inside the block `read(path)` returns a shallow copy of `ds`, the

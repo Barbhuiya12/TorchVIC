@@ -130,3 +130,51 @@ def test_preread_params_equal_serial_read():
             assert np.asarray(a[k]).dtype == np.asarray(b[k]).dtype, k
             assert np.array_equal(np.asarray(a[k]), np.asarray(b[k]),
                                   equal_nan=True), k
+
+
+@pytest.fixture
+def twovars(tmp_path):
+    import numpy as np
+    p = str(tmp_path / 'two.nc')
+    with netCDF4.Dataset(p, 'w') as d:
+        d.createDimension('x', 40)
+        for k, off in (('a', 1.0), ('b', 5.0)):
+            v = d.createVariable(k, 'f8', ('x',))
+            v[:] = np.arange(40) + off
+    return p
+
+
+def test_read_vars_loads_the_named_variables_only(twovars, monkeypatch):
+    import numpy as np
+    import xarray as xr
+    from torchvic.io import ncshare
+    loaded = []
+    real = xr.Dataset.load
+    monkeypatch.setattr(xr.Dataset, 'load',
+                        lambda self, **kw: (loaded.append(set(self.data_vars)),
+                                            real(self, **kw))[1])
+    ds = ncshare.read_vars(twovars, ['a', 'missing'])
+    assert list(ds.data_vars) == ['a']                 # the absent name is left out
+    assert np.array_equal(ds['a'].values, np.arange(40) + 1.0)
+    assert loaded == [{'a'}] and not ncshare._OPEN
+
+
+def test_read_vars_cuts_from_the_preloaded_file(twovars):
+    from torchvic.io import ncshare
+    full = ncshare.read(twovars)
+    with ncshare.preloaded(twovars, full):
+        ds = ncshare.read_vars(twovars, ['b'])
+    assert list(ds.data_vars) == ['b']
+    assert float(ds['b'][0]) == 5.0
+
+
+def test_read_vars_beside_a_shared_handle(twovars):
+    from torchvic.io import ncshare
+    h = ncshare.open_shared(twovars)
+    try:
+        ds = ncshare.read_vars(twovars, ['a'])
+        assert list(ds.data_vars) == ['a'] and float(ds['a'][3]) == 4.0
+        assert float(h['b'][0]) == 5.0                 # the shared handle still reads
+    finally:
+        h.close()
+    assert not ncshare._OPEN

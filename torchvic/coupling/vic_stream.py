@@ -146,7 +146,8 @@ class StreamDriver(KwargsDriver):
             self._dir = tempfile.mkdtemp(prefix='torchvic_feed_', dir=shm)
             fd = feed.Feed(ctx, self.global_file, fspans, SUB,
                            [np.asarray(self.dom.rows)],
-                           [np.asarray(self.dom.cols)], self._dir)
+                           [np.asarray(self.dom.cols)], self._dir,
+                           sample_data=self.gp.sample_data)
             # no forcing handle of this process is open across the fork
             # (open_stream closed its plan; io.ncshare)
             self._readers = [ctx.Process(target=feed.reader, args=(fd, k),
@@ -386,7 +387,6 @@ def open_stream(global_file, device, dtype, core=None, no_energy=False,
     from .. import case as C
     from ..core import version as core_version
     from ..io import build as image_run
-    from ..io.domain import ImageDomain
     from ..io.forcing import ImageForcing, axis_break
     from ..io.global_param import GlobalParam
     from ..io.params import ImageParams
@@ -406,7 +406,7 @@ def open_stream(global_file, device, dtype, core=None, no_energy=False,
             say('vic: stream: true, but %s needs case.load (%s)'
                 % (global_file, ', '.join(why)))
         return None
-    dom = ImageDomain(C._fix_path(gp.domain_file, say), names=gp.domain_vars)
+    dom = C.image_domain(gp, say)
     fc = ImageForcing(gp.forcing_prefix, dom, force_type=gp.force_type)
     times = fc.plan()
     found = {can for _, _, take in fc._plan for _, can, _ in take}
