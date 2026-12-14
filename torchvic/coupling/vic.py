@@ -364,6 +364,14 @@ class KwargsDriver(object):
 # ---------------------------------------------------------------------------
 class VicConnector(Connector):
     name = 'vic'
+    #: the rest of the options go to the case loader (`load_driver`) and
+    #: the day session; the names it reads
+    strict_options = False
+    CASE_OPTIONS = frozenset((
+        'band_tfactor', 'core', 'daily', 'day_session', 'first_step',
+        'forcing_feed', 'forcing_on', 'global_param', 'no_energy',
+        'prefetch', 'sample_data', 'session_days', 'snow_bands', 'steps',
+        'stream', 'write_procs'))
     outputs = OUTPUTS
     owned_state = ('moist', 'snow', 'wdew', 'canopy', 't_node', 'soil_ice',
                    'carbon', 'routing_prefix', 'lake')
@@ -386,6 +394,9 @@ class VicConnector(Connector):
                  soil_add_frozen=False, soil_add_floor='resid',
                  phase_group=None, gwrecharge_view=False, **config):
         super().__init__(**config)
+        bad = sorted(set(self.config) - self.CASE_OPTIONS)
+        if bad:
+            raise CouplingError('vic: unknown option(s) %s' % ', '.join(bad))
         from .. import __version__
         self.version = __version__
         self.driver = driver

@@ -364,12 +364,23 @@ class Observation(object):
 class Study(object):
     """A loaded study file: the case, and the observations to report on."""
 
+    #: the keys of the `case:` block that are read below
+    CASE_KEYS = frozenset((
+        'global_param', 'exact_math', 'device', 'dtype', 'core',
+        'mtclim_margin', 'steps', 'first_step', 'no_energy', 'no_veg',
+        'daily', 'daily_day'))
+
     def __init__(self, cfg, path, log=None, device=None, dtype=None,
                  core=None):
         self.cfg, self.path = cfg, path
         base = os.path.dirname(os.path.abspath(path))
         say = log or (lambda *a: None)
         c = dict(cfg.get('case') or {})
+        bad = sorted(set(c) - self.CASE_KEYS)
+        if bad:
+            raise ValueError('%s: unknown case option(s) %s (known: %s)'
+                             % (path, ', '.join(bad),
+                                ', '.join(sorted(self.CASE_KEYS))))
         if 'global_param' not in c:
             raise KeyError('%s: case.global_param is required -- it is the '
                            'native VIC global parameter file' % path)
