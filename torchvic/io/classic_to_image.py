@@ -219,6 +219,22 @@ _VALUE_KEYS = {'nlayer': 'NLAYER', 'root_zones': 'ROOT_ZONES',
                'baseflow': 'BASEFLOW'}
 
 
+def _bands_in_file(path):
+    """The band count a classic snow band file holds: each line is the cell
+    number followed by N area fractions, N mean elevations and N
+    precipitation fractions, so 1 + 3 N columns."""
+    with open(path) as f:
+        for line in f:
+            w = line.split('#')[0].split()
+            if w:
+                if (len(w) - 1) % 3 or len(w) < 4:
+                    raise ValueError('%s: %d columns on the first line; a '
+                                     'snow band file has 1 + 3 x bands'
+                                     % (path, len(w)))
+                return (len(w) - 1) // 3
+    raise ValueError('%s holds no snow band lines' % path)
+
+
 def classic_options(soil=None, vegparam=None, veglib=None, snowband=None,
                     snow_bands=None, global_param=None, sample_data=None,
                     **opts):
@@ -248,6 +264,8 @@ def classic_options(soil=None, vegparam=None, veglib=None, snowband=None,
         if soil is None or vegparam is None or veglib is None:
             raise ValueError('soil, vegparam and veglib are needed when no '
                              'classic global file is given')
+        if snow_bands is None and snowband is not None:
+            snow_bands = _bands_in_file(snowband)
         nb = int(snow_bands or 1)
         if nb > 1 and snowband is None:
             raise ValueError('snow_bands = %d needs the snow band file' % nb)
