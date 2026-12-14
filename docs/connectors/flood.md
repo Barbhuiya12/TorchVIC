@@ -34,6 +34,7 @@ Data inputs (connector options):
 | inflow nodes | `inflow_nodes`, `inflow_map` | - | Routing nodes that feed the inflow points. |
 | flooded threshold | `flood_threshold` (default 0.01) | m | Depth above which a cell counts as flooded. |
 | interval | `interval_s` (default 86400) | s | Coupling interval. |
+| step cap | `max_dt` (default 10) | s | Upper bound of the hydraulic sub-step on the engine backend; the step is this value until the deepest water needs a shorter CFL step (see [Time step](#time-step)). The `lisflood` backend sets its own step. |
 | precision | `dtype` (default `float64`) | - | `float64`, `mixed` or `float32` (see [Precision options](#precision-options)). |
 
 Connection inputs:
@@ -144,7 +145,7 @@ LISFLOOD-FP is the reference the engine is checked against (see [Verification st
 Local-inertial (ACC) equations on a regular grid with Manning friction, as in LISFLOOD-FP ACC (Bates, Horritt and Fewtrell, 2010, J. Hydrol. 387; de Almeida et al., 2012, Water Resour. Res. 48).
 The engine has three schemes (engine argument `scheme`): `torchvic` (the default, used by the connector; mass-conservative: a cell never gives more water than it holds), `lisflood_gpu` and `lisflood_cpu` (compatibility schemes that reproduce the respective LISFLOOD-FP limiter behaviour).
 The CUDA fast path is Triton (engine argument `backend='triton'`; it needs CUDA, scheme `torchvic` and theta = 1, and is chosen by default when these hold); the portable path is plain torch.
-The sub-step is one global CFL step set by the deepest water on the grid.
+The sub-step is one global step, the CFL step of the deepest water capped by `max_dt` (see [Time step](#time-step)).
 
 The float64 Triton step (`torchvic/flood/triton_step.py`) has five launches per sub-step, all in one CUDA graph per block of sub-steps:
 
@@ -152,10 +153,24 @@ The float64 Triton step (`torchvic/flood/triton_step.py`) has five launches per 
 * `k_faces_wet`: the listed faces only; the float64 power and divisions run on wet faces.
 * `k_limiter2`: donor factors.
 * `k_update2`: continuity, momentum, interval maximum, in place.
-* `k_clock2`: ledger, clock, next CFL step.
+* `k_clock2`: ledger, clock, next step (the CFL step, capped by `max_dt`).
 
 The step is bit-identical to the reference five-kernel step (engine argument `triton_cfg={'fused': False}`): every face and cell gets the same expression on the same numbers, `k_update2` is compiled with FMA contraction off, and the contractions the compiler made in the reference kernel are written out as `fma` calls.
 Further variants are kept as options in `triton_cfg` (`seg`, `quiet`, `wfuse`, `fclock`, `pms`, `wflag`, `qflag`, `mskip`); all are bit-identical to the default.
+
+### Time step
+
+Every sub-step has one length for the whole grid:
+
+dt = min(`max_dt`, cfl dx / sqrt(g h_max)),
+
+with h_max the deepest water on the grid at the start of the step, cfl = 0.7, g = 9.80655 m s-2 and `max_dt` = 10 s by default. The last step of an interval is shortened so that the interval ends exactly.
+The cap is the step wherever cfl dx / sqrt(g h_max) >= `max_dt`, that is for h_max <= (cfl dx / `max_dt`)^2 / g.
+With the defaults this is h_max <= 4.997 m at dx = 100 m and h_max <= 499.7 m at dx = 1 km; the limit grows with dx squared.
+Below it the step is `max_dt` whatever the depth, so a day on the default 100 m grid takes 8640 steps (86400 s / 10 s) until the deepest water exceeds 5 m, and the CFL condition does not set the step.
+The results are then those of dt = `max_dt`, and `max_dt` is a numerical option that changes them.
+Above the limit the CFL step is shorter than the cap and one deep cell (a pit, a deep river cell) shortens the step of the whole grid.
+The steps the engine took are in its ledger: `steps` is their number, `dt_max` the longest, `dt_min` the shortest (the shortened last step of an interval included) and `dt_cfl_min` the shortest before that shortening.
 
 ### Precision options
 
@@ -291,7 +306,7 @@ Code: `torchvic/flood/multigpu.py`.
 
 * One hydraulic box per run; no multi-basin flood domain.
 * The DEM is a surface model, not bare-earth terrain, and has no channel bathymetry, so depths in channels are qualitative; one Manning n.
-* The sub-step is one global CFL step set by the deepest water on the grid, so deep water in one cell slows the whole grid.
+* The sub-step is one global step: `max_dt` while the deepest water is shallower than about 5 m at 100 m (the cap, not the CFL step, sets it there) and the CFL step of the deepest water above that, so deep water in one cell slows the whole grid (see [Time step](#time-step)).
 * The `lisflood` backend is one-way only and needs `LISFLOOD_BIN` (or `binary`). Two-way coupling needs the `engine` backend.
 * Flood results are not identical between CPU and GPU: round-off is amplified at wet/dry fronts by the wet/dry thresholds.
 * For the limits that apply to every connector see [Limits of the coupled system](../coupled/overview.md#limits).
