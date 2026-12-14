@@ -25,9 +25,10 @@ import math
 import os
 import subprocess
 import sys
-import tempfile
 
 import torch
+
+from . import _cachedir
 import torch.autograd.forward_ad as _fwAD
 
 EXACT = False
@@ -67,17 +68,16 @@ def _load():
     _lib = False
     try:
         tag = hashlib.md5(_SRC.encode()).hexdigest()[:10]
-        d = os.path.join(tempfile.gettempdir(), 'torchvic_xmath_%d' % os.getuid())
-        os.makedirs(d, exist_ok=True)
+        d = _cachedir.build_dir('torchvic_xmath')
         so = os.path.join(d, 'xmath_%s.so' % tag)
-        if not os.path.exists(so):
+        if not _cachedir.trusted_file(so):
             c = so[:-3] + '.%d.c' % os.getpid()
             open(c, 'w').write(_SRC)
             subprocess.run(['gcc', '-O1', '-fPIC', '-shared', '-fno-builtin',
                             '-fno-fast-math', '-ffp-contract=off', c, '-o',
                             so + '.%d' % os.getpid(), '-lm'], check=True,
                            capture_output=True)
-            os.replace(so + '.%d' % os.getpid(), so)
+            _cachedir.publish(so + '.%d' % os.getpid(), so, c)
         lib = ctypes.CDLL(so)
         for n in ('tv_pow', 'tv_exp', 'tv_sqrt'):
             getattr(lib, n).restype = None

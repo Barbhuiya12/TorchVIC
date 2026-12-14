@@ -33,9 +33,10 @@ import ctypes
 import hashlib
 import os
 import subprocess
-import tempfile
 
 import torch
+
+from . import _cachedir
 
 _SRC = r"""
 #include <math.h>
@@ -456,11 +457,9 @@ def _load():
     _lib = False
     try:
         tag = hashlib.md5(_SRC.encode()).hexdigest()[:10]
-        d = os.path.join(tempfile.gettempdir(),
-                         'torchvic_newtc_%d' % os.getuid())
-        os.makedirs(d, exist_ok=True)
+        d = _cachedir.build_dir('torchvic_newtc')
         so = os.path.join(d, 'newtc_%s.so' % tag)
-        if not os.path.exists(so):
+        if not _cachedir.trusted_file(so):
             c = so[:-3] + '.%d.c' % os.getpid()
             with open(c, 'w') as fh:
                 fh.write(_SRC)
@@ -469,7 +468,7 @@ def _load():
                             c, '-o', so + '.%d' % os.getpid(), '-lm'],
                            check=True,
                            capture_output=True)
-            os.replace(so + '.%d' % os.getpid(), so)
+            _cachedir.publish(so + '.%d' % os.getpid(), so, c)
         lib = ctypes.CDLL(so)
         lib.tv_newt.restype = ctypes.c_int
         _lib = lib
