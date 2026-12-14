@@ -63,16 +63,31 @@ def _outlets(shape, edges):
 def _priority_flood(z, edges='NESW', valid=None):
     """Fill level and the parent (toward the outlet) of every cell.
 
-    The flood starts from the open edges (and from cells next to invalid
-    cells) and spreads through the four faces; a cell's level is
-    max(own elevation, level of the cell it was reached from). Returns
-    (level, parent flat index, processing order)."""
+    The flood starts from the valid cells on the open edges and from the
+    valid cells that share a face with an invalid cell (water that reaches
+    an invalid cell, outside the domain, leaves it), and spreads through the
+    four faces of the valid cells; a cell's level is max(own elevation,
+    level of the cell it was reached from). Returns (level, parent flat
+    index, processing order); invalid cells have level NaN and parent -1."""
     z = np.asarray(z, dtype=np.float64)
     ny, nx = z.shape
-    valid = np.ones(z.shape, bool) if valid is None else np.asarray(valid)
-    seed = _outlets(z.shape, edges) & valid
+    if valid is None:
+        valid = np.ones(z.shape, bool)
+    else:
+        valid = np.asarray(valid, dtype=bool)
+        if valid.shape != z.shape:
+            raise ValueError('valid has shape %s, the DEM %s'
+                             % (valid.shape, z.shape))
+    inv = ~valid
+    out_next = np.zeros(z.shape, bool)      # a face neighbour is invalid
+    out_next[1:] |= inv[:-1]
+    out_next[:-1] |= inv[1:]
+    out_next[:, 1:] |= inv[:, :-1]
+    out_next[:, :-1] |= inv[:, 1:]
+    seed = (_outlets(z.shape, edges) | out_next) & valid
     if not seed.any():
-        raise ValueError('no outlet cell: give at least one open edge')
+        raise ValueError('no outlet cell: give at least one open edge or an '
+                         'invalid cell next to a valid one')
     level = np.where(valid, np.inf, np.nan)
     parent = np.full(ny * nx, -1, dtype=np.int64)
     done = ~valid.copy()
@@ -108,7 +123,12 @@ def _priority_flood(z, edges='NESW', valid=None):
 
 def fill_depressions(z, edges='NESW', epsilon=0.0, valid=None):
     """Priority-flood fill. epsilon > 0 adds that rise per cell along the
-    flood paths across filled flats, so they drain (m per cell)."""
+    flood paths across filled flats, so they drain (m per cell). `valid`
+    (bool, False = outside the domain, no data) makes every valid cell that
+    shares a face with an invalid cell an outlet like the cells of an open
+    edge; invalid cells come back NaN. Levels of valid cells next to invalid
+    cells (and of the cells that drain through them) can therefore be lower
+    than without the mask; with valid=None nothing changes."""
     z = np.asarray(z, dtype=np.float64)
     level, parent, order = _priority_flood(z, edges, valid)
     if epsilon <= 0:
@@ -180,6 +200,8 @@ def condition(z, method='fill', min_depth=0.0, edges='NESW', epsilon=0.0,
     else:
         out = np.where(sel, new, z)
     ch = np.abs(out - z)
+    if valid is not None:                   # cells outside the domain are
+        ch = np.where(np.asarray(valid, bool), ch, 0.0)     # never changed
     return out, dict(depressions=int(keep.sum()), changed=int((ch > 0).sum()),
                      max_change=float(ch.max()))
 
