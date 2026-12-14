@@ -357,6 +357,33 @@ def resolve_group(g, role):
     return cur
 
 
+def bind_phase_groups(connectors):
+    """Give every connector whose `phase_group` is a name the group object
+    that the VIC-WUR connectors of the same runtime joined. A name is looked
+    up in a process-wide registry holding the latest group of that name, so
+    a second runtime built before the first is initialised would take the
+    first one's VIC to its own group; binding when the runtime is built keeps
+    each VIC with its own members. A name no connector of this runtime
+    joined is left for `get_group` (the group is then made by an object given
+    to the runtime). A name that more than one group of this runtime
+    carries cannot say which one is meant: that is refused."""
+    own = {}
+    for c in connectors.values():
+        g = getattr(c, 'group', None)
+        if isinstance(g, WurGroup):
+            own.setdefault(g.name, {})[id(g)] = g
+    for k, c in connectors.items():
+        pg = getattr(c, 'phase_group', None)
+        if not isinstance(pg, str) or pg not in own:
+            continue
+        if len(own[pg]) > 1:
+            raise CouplingError(
+                '%s: phase_group %r names more than one group of this '
+                'runtime; give the VIC-WUR connectors distinct group names '
+                'and name one of them' % (k, pg))
+        (c.phase_group,) = own[pg].values()
+
+
 def get_group(name):
     """The current group called `name` (VicConnector's phase_group by
     name)."""

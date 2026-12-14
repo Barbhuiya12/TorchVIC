@@ -216,6 +216,8 @@ class Runtime(object):
             bad = double_count_problems(self.cfg)
             if bad:
                 raise CouplingError('; '.join(bad))
+        from .connectors.vicwur_common import bind_phase_groups
+        bind_phase_groups(self.connectors)
         for name, c in self.connectors.items():
             self.state.register(name, c.owned_state)
         self.wanted = {}
