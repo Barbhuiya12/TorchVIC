@@ -492,7 +492,17 @@ def expand_forcing(fields, stamps, steps_per_day, lat, lng, elev,
             'every later record a date that many days too early. Supply the '
             'missing days, or run a stretch of the forcing without a hole'
             % gap)
-    start = stamps[0].astype('datetime64[s]').astype(_dt.datetime).date()
+    from ..io.forcing import calendar_stamp, is_cftime
+    cal_axis = is_cftime(stamps[0])
+    if cal_axis:
+        # NOLEAP, 360_day, ...: the day of year of `start + i` below is the
+        # calendar's own (cftime adds a timedelta in its calendar, and its
+        # timetuple counts the day of the year in it), where a python date
+        # would count 29 February of a leap year that the axis does not have.
+        s0 = stamps[0]
+        start = calendar_stamp(s0, s0.year, s0.month, s0.day)
+    else:
+        start = stamps[0].astype('datetime64[s]').astype(_dt.datetime).date()
     ndays = len(stamps)
 
     days = {k: fields[k].transpose(0, 1).contiguous()
@@ -533,8 +543,13 @@ def expand_forcing(fields, stamps, steps_per_day, lat, lng, elev,
 
     step = 86400 // steps_per_day
     import numpy as _np
-    new_stamps = (stamps[0] + _np.arange(ndays * steps_per_day)
-                  * _np.timedelta64(step, 's')).astype('datetime64[ns]')
+    if cal_axis:
+        new_stamps = _np.array(
+            [stamps[0] + _dt.timedelta(seconds=step * k)
+             for k in range(ndays * steps_per_day)], dtype=object)
+    else:
+        new_stamps = (stamps[0] + _np.arange(ndays * steps_per_day)
+                      * _np.timedelta64(step, 's')).astype('datetime64[ns]')
     # Say what was actually read rather than a blanket caveat. The old
     # message claimed shortwave, longwave and vapour pressure were all
     # estimated even when the file supplied them, which is the opposite of

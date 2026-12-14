@@ -16,6 +16,24 @@ def _duration(seconds):
     return '%d s' % s
 
 
+def stamp_diffs(t):
+    """The seconds between consecutive stamps of the 1-d object or datetime64
+    array `t`, counted in the stamps' own calendar.
+
+    A cftime stamp of a NOLEAP axis is also a valid Gregorian date, so numpy
+    converts it without complaint and 28 February to 1 March of a Gregorian
+    leap year then measures 2 days where the axis has 1: such an axis looked
+    like one with a missing record. Only a stamp numpy cannot convert at all
+    (30 February of a 360_day axis) used to take the calendar route."""
+    import numpy as np
+    if t.size and not is_cftime(t.flat[0]):
+        try:
+            return np.diff(t.astype('datetime64[s]')).astype('int64')
+        except (TypeError, ValueError):
+            pass
+    return np.array([(b - a).total_seconds() for a, b in zip(t[:-1], t[1:])])
+
+
 def axis_break(times, step=None, tol=0):
     """Where a forcing time axis stops being one regular step, or None.
 
@@ -35,12 +53,7 @@ def axis_break(times, step=None, tol=0):
     t = np.asarray(times)
     if t.size < 2:
         return None
-    try:
-        d = np.diff(t.astype('datetime64[s]')).astype('int64')
-    except (TypeError, ValueError):
-        # cftime objects under a non-standard calendar (see step_seconds)
-        d = np.array([int(round((b - a).total_seconds()))
-                      for a, b in zip(t[:-1], t[1:])], dtype=np.int64)
+    d = np.rint(stamp_diffs(t)).astype(np.int64)
     if step is None:
         vals, counts = np.unique(d, return_counts=True)
         step = int(vals[np.argmax(counts)])
@@ -351,13 +364,7 @@ class ImageForcing(object):
         t = np.asarray(times)
         if t.size < 2:
             return None
-        try:
-            d = np.diff(t.astype('datetime64[s]')).astype('int64')
-        except (TypeError, ValueError):
-            # cftime objects under a non-standard calendar: they subtract to
-            # datetime.timedelta rather than to numpy's.
-            d = np.array([(b - a).total_seconds() for a, b in zip(t[:-1],
-                                                                  t[1:])])
+        d = stamp_diffs(t)
         return float(d[0]) if np.all(d == d[0]) else None
 
     def _scale(self, canon, declared, units, step_s, where, say):
@@ -632,6 +639,23 @@ class ImageForcing(object):
 # land surface and the weather, not the streamflow anyone measured. They are
 # supplied alongside.
 # ---------------------------------------------------------------------------
+def is_cftime(x):
+    """True for a calendar-aware (cftime) stamp: the type a NetCDF time axis
+    decodes to under NOLEAP, 360_day, ALL_LEAP or JULIAN, where numpy has no
+    datetime64 and a python date cannot hold every day of the calendar (a
+    360_day year has a 30 February, a NOLEAP one never a 29th)."""
+    import datetime as _dt
+    import numpy as np
+    return (not isinstance(x, (np.datetime64, _dt.date))
+            and hasattr(x, 'calendar') and hasattr(x, 'timetuple'))
+
+
+def calendar_stamp(like, year, month, day, hour=0, minute=0, second=0):
+    """The given instant as a stamp of `like`'s own type and calendar."""
+    return type(like)(year, month, day, hour, minute, second,
+                      calendar=like.calendar)
+
+
 def local_days(times, utc_offset):
     """The calendar day each timestamp falls in, `utc_offset` hours from GMT.
 
@@ -652,10 +676,12 @@ def local_days(times, utc_offset):
     t = np.asarray(times)
     if utc_offset:
         secs = int(round(float(utc_offset) * 3600.0))
-        try:
+        if t.size and not is_cftime(t.flat[0]):
             t = t.astype('datetime64[s]') + np.timedelta64(secs, 's')
-        except (TypeError, ValueError):
-            # cftime, under a calendar numpy has no dtype for.
+        else:
+            # cftime: the offset is added in the stamps' own calendar (a
+            # NOLEAP stamp converted to numpy and back moves 1 March of a
+            # Gregorian leap year to 29 February).
             import datetime as _dt
             d = _dt.timedelta(seconds=secs)
             t = np.array([x + d for x in t], dtype=object)
@@ -744,7 +770,14 @@ def aggregate_to_daily(fields, times, how=None, utc_offset=None, log=None):
             out[k] = big.index_reduce(0, idx, fields['tair'], red,
                                       include_self=False)
     import datetime as _dt
-    dates = [_dt.date(*map(int, d.split('-'))) for d in uniq]
+    t0 = np.asarray(times).flat[0] if len(times) else None
+    if t0 is not None and is_cftime(t0):
+        # A python date cannot hold 30 February of a 360_day axis, and its
+        # day of year is the Gregorian one (1 March is 61 in a leap year,
+        # 60 on a NOLEAP axis); the stamp of the axis's own calendar does.
+        dates = [calendar_stamp(t0, *map(int, d.split('-'))) for d in uniq]
+    else:
+        dates = [_dt.date(*map(int, d.split('-'))) for d in uniq]
     return out, dates
 
 

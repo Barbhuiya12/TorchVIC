@@ -27,7 +27,8 @@ from .core.snow import svp as _svp
 from .io import build as image_run
 from .io.global_param import GlobalParam
 from .io.domain import ImageDomain
-from .io.forcing import ImageForcing, aggregate_to_daily, axis_break, local_days
+from .io.forcing import (ImageForcing, aggregate_to_daily, axis_break,
+                         calendar_stamp, is_cftime, local_days)
 from .io.params import ImageParams
 from .io import options as _opt
 from .io import veghist
@@ -1116,6 +1117,16 @@ def _stamp(times, when):
                     when.minute, when.second, calendar=t0.calendar)
 
 
+def _step_dates(times):
+    """Each forcing stamp as the date a model step runs on: a python
+    datetime for numpy stamps, and the cftime stamp itself on a calendar
+    python cannot hold (NOLEAP, 360_day, ...), whose day of year and month
+    lengths are the calendar's own."""
+    import pandas as _pd
+    return [x if is_cftime(x) else _pd.Timestamp(x).to_pydatetime()
+            for x in times]
+
+
 def _forcing_calendar(times):
     t0 = np.asarray(times).flat[0]
     if isinstance(t0, np.datetime64):
@@ -1142,7 +1153,22 @@ def window(gp, times, model_steps_per_day):
                          'simulation start, and VIC stops without them '
                          '(get_global_param.c:686-702)' % gp.path)
     ssec = 0 if model_steps_per_day == 1 else (gp.get_int('STARTSEC') or 0)
-    start = dt.datetime(sy, sm, sd) + dt.timedelta(seconds=ssec)
+    # The window's dates are dates of the forcing's calendar: 30 February
+    # exists on a 360_day axis and 29 February never on a NOLEAP one, and a
+    # python datetime knows only the Gregorian calendar.
+    t0 = np.asarray(times).flat[0]
+
+    def day(y, m, d):
+        try:
+            return (calendar_stamp(t0, y, m, d) if is_cftime(t0)
+                    else dt.datetime(y, m, d))
+        except ValueError:
+            raise ValueError('%s: %04d-%02d-%02d is not a date of the %s '
+                             'calendar of the forcing'
+                             % (gp.path, y, m, d,
+                                _forcing_calendar(times).lower()))
+
+    start = day(sy, sm, sd) + dt.timedelta(seconds=ssec)
     nrecs = gp.get_int('NRECS') or 0
     if nrecs > 0:
         end = start + dt.timedelta(seconds=nrecs * 86400.0
@@ -1155,7 +1181,7 @@ def window(gp, times, model_steps_per_day):
             raise ValueError('%s: give ENDYEAR, ENDMONTH and ENDDAY, or NRECS; '
                              'VIC stops without them '
                              '(get_global_param.c:718-723)' % gp.path)
-        end = dt.datetime(ey, em, ed) + dt.timedelta(days=1)
+        end = day(ey, em, ed) + dt.timedelta(days=1)
         what = 'end of %04d-%02d-%02d' % (ey, em, ed)
     if end <= start:
         raise ValueError('%s: the end (%s) is not after the start (%s)'
@@ -1478,6 +1504,11 @@ def _force_extras(fields, times, gp, dom, par, sspd, say):
     the direct fraction and cloud fraction (:1612-1623, :1359-1371). Put
     into `fields` as coszen, par, catm, fdir, tskc, replacing the VIC 5
     convention of coszen the daily-forcing chain returns."""
+    if len(times) and is_cftime(np.asarray(times).flat[0]):
+        raise ValueError('OUTPUT_FORCE TRUE writes the forcing files of VIC '
+                         '4.2.d, which has one calendar, the Gregorian one; '
+                         'the forcing is on the %s calendar'
+                         % _forcing_calendar(times).lower())
     import datetime as _dt
     from .io import history
     n, ncell = len(times), dom.n_active
@@ -1750,8 +1781,10 @@ def load(global_file, device=None, dtype=torch.float64, steps=0, daily=False,
                                               or 86400.0))), 1)
             a0 = max(a - spd_f, 0)
             b0 = min(b + spd_f, len(times))
-            win_days = (np.datetime64(times[a], 'D'),
-                        np.datetime64(times[b - 1], 'D'))
+            win_days = tuple(
+                calendar_stamp(x, x.year, x.month, x.day) if is_cftime(x)
+                else np.datetime64(x, 'D').astype(object)
+                for x in (times[a], times[b - 1]))
         fields = {k: v[a0:b0] for k, v in fields.items()}
         times = times[a0:b0]
         say('forcing window: steps %d..%d of the file%s'
@@ -1841,7 +1874,7 @@ def load(global_file, device=None, dtype=torch.float64, steps=0, daily=False,
             fields, dates = daily_by_off_gmt(fields, times, off, log=say)
         if win_days is not None:
             # the window's days (the read took one day either side)
-            d_a, d_b = (x.astype(object) for x in win_days)
+            d_a, d_b = win_days
             pos = [i for i, d in enumerate(dates) if d_a <= d <= d_b]
             got = [dates[i] for i in pos]
             if len(got) != (d_b - d_a).days + 1:
@@ -1862,8 +1895,7 @@ def load(global_file, device=None, dtype=torch.float64, steps=0, daily=False,
                ('; snow days at SNOW_STEPS_PER_DAY %d' % snow_spd)
                if snow_sub else ''))
     else:
-        import pandas as _pd
-        dates = [_pd.Timestamp(x).to_pydatetime() for x in times]
+        dates = _step_dates(times)
         model_steps = steps_per_day
     say('%d steps at %d/day (%s .. %s)'
         % (len(dates), model_steps, dates[0], dates[-1]))
@@ -1888,16 +1920,15 @@ def load(global_file, device=None, dtype=torch.float64, steps=0, daily=False,
         from .forcing import daily as daily_forcing
         say('daily forcing (FORCE_STEPS_PER_DAY %d): MTCLIM 4.3 expands it '
             'to %d steps/day' % (force_spd, model_steps))
-        # `times`, not `dates`: expand_forcing reads numpy datetime64
-        # stamps (it calls .astype on them), while `dates` above has
-        # already been converted to python datetimes for the run.
-        import pandas as _pd2
+        # `times`, not `dates`: expand_forcing reads the reader's stamps
+        # (numpy datetime64 or cftime), while `dates` above has already been
+        # converted for the run.
         fields, times = daily_forcing.expand_forcing(
             fields, times, model_steps,
             lat=np.asarray(dom.lat), lng=np.asarray(dom.lon),
             elev=np.asarray(par.soil['elev']), log=say, **_carbon_kw)
         fields, times = _cut(fields, times, model_steps)
-        dates = [_pd2.Timestamp(x).to_pydatetime() for x in times]
+        dates = _step_dates(times)
         say('  -> %d sub-daily steps (%s .. %s)'
             % (len(dates), dates[0], dates[-1]))
 
