@@ -87,11 +87,16 @@ class _Driver:
 
 
 def _init(drv, **opt):
-    """Initialise the connector on `drv`; return it and what it said."""
+    """Initialise the connector on `drv`; return it and what it said. The
+    three source stores are sized, so the connector does not say that a
+    source is unlimited and what it says is about the critical moisture."""
     said = []
     ctx = Context(device='cpu', dtype=D, log=lambda *a: said.append(
         ' '.join(str(x) for x in a)))
-    irr = WaterUseConnector(driver=drv, irrigated_fraction=1.0, **opt)
+    stores = dict(river_store_m3=1.0e9, gw_store_m3=1.0e9,
+                  res_store_m3=1.0e9)
+    irr = WaterUseConnector(driver=drv, irrigated_fraction=1.0,
+                            **dict(stores, **opt))
     irr.initialize(ctx)
     return irr, said
 

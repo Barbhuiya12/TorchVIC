@@ -58,7 +58,7 @@ the option is not given.
 | groundwater fraction | `gw_fraction` (irrigation); `other.gw_fraction` (per other sector) | none | 0.0 | share of the demand taken from groundwater |
 | other sectors | `other` with `demand_mm_per_day` | mm per day | no other sector | demand of municipal, energy, manufacturing and livestock use |
 | consumption fraction | `other.consumption` (per other sector) | none | 0.2 | share of the delivered water (the withdrawal less the conveyance loss) that is consumed |
-| source stores | `river_store_m3`, `res_store_m3`, `gw_store_m3` | m3 | unlimited (1e30 m3 each) | water held by each source |
+| source stores | `river_store_m3`, `res_store_m3`, `gw_store_m3` | m3 | unlimited (1e30 m3 each) | water held by each source; with `groundwater: true`, `gw_store_m3` still caps the share asked of the wells (see Sources) |
 | interval | `interval_days` | day | 1 | exchange interval |
 | allocation | `allocation` | none | `priority` | `priority` or `proportional` |
 | fallback | `fallback` | none | on | groundwater and surface water serve each other's shortfall |
@@ -108,7 +108,7 @@ to `irrigation.root_depth`.
 | `soil_add` | mm | irrigation delivered to VIC layer 0, mm over the cell |
 | `demand` | m3 | water demand of all sectors this interval (diagnostic) |
 | `unmet_demand` | m3 | demand no source could supply (diagnostic) |
-| `gw_request` | m3 | groundwater withdrawn this interval, asked of the wells (only with `groundwater: true`) |
+| `gw_request` | m3 | groundwater withdrawn this interval (within `gw_store_m3`), asked of the wells (only with `groundwater: true`) |
 | `gw_payable` | m3 | groundwater taken and not yet delivered by the wells (diagnostic, only with `groundwater: true`) |
 
 The connector also writes its ledger terms per interval (see
@@ -185,14 +185,32 @@ as evapotranspiration.
 The river, reservoir and groundwater sources are stores held inside the
 connector (`river_store_m3`, `res_store_m3`, `gw_store_m3`; unlimited by
 default). The engine never takes more than a store holds, and returns to the
-river are added to the river store. The river and reservoir stores are not
-connected to the routing and reservoir connectors. For withdrawals from the
-routed river and from dams, see the `withdrawal_request` and `withdrawn` slots
-of the routing connector ([River routing](river.md)).
+river are added to the river store.
 
-With `groundwater: true` the groundwater share is requested from the
+The river and reservoir stores are not connected to the routing and reservoir
+connectors, and the groundwater store is not connected to the groundwater
+connector. What is taken from a store, whatever its size, depletes nothing
+downstream; with `groundwater: true` the groundwater share is also requested of
+the wells (below), and that request depletes the aquifer. The returns to the
+river are booked in `Q_out` and do not enter the routing connector. The
+irrigation connector has no output to the routing connector's
+`withdrawal_request` yet, so it cannot draw on the routed river or on dams.
+When a store size is left unset, the run says which sources are unlimited and
+which options set them.
+
+With `groundwater: true` the groundwater share is allocated from the
+connector's groundwater store as without wells, and is also requested of the
 [groundwater connector](groundwater.md) (`gw_request`) and paid for by what its
-wells deliver one day later (`gw_pumped`, `lag: 1`).
+wells deliver one day later (`gw_pumped`, `lag: 1`), so the aquifer is depleted
+by what the wells deliver. The share is not capped by the aquifer: what the
+wells do not deliver stays in the payable store (`gw_payable`) and does not
+reduce `soil_add`. A `gw_store_m3` that is given still caps the share: the
+share asked of the wells is at most what that store holds, the store is
+depleted by it and not refilled, and the demand the store cannot supply goes to
+the reservoir and river sources when `fallback` is on (the default) and stays
+unmet otherwise. Left unset, the store is 1e30 m3 and caps nothing, so nothing,
+the aquifer included, caps the share, and the run lists groundwater among the
+unlimited sources.
 `configs/vic_groundwater_irrigation.yaml` is an example; it gives the aquifer
 properties one value for the whole domain, not regional data.
 
