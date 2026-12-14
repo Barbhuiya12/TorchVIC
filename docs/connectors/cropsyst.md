@@ -113,6 +113,7 @@ The `crop` backend reads VIC's layer moisture of the start of the day (link `vic
 
 * The repository has no CropSyst parameter files: the crop, management and rotation files come from the VIC-CropSyst package or, for a new region, from the user.
 * Where the sun does not set (inside the polar circle in summer) the day length is 0 h, as in VIC-CropSyst, so a long-day crop does not develop there.
+* Crop-file `[adjustment]` events change only the four thermal time temperatures (base, cutoff, optimal, maximum). An event that names any other parameter (for example `RUE_global` or `TUE_at_1pKa_VPD`) is not applied; the build issues a warning that lists the parameter names. The reference applies any named parameter, so a crop file with such events differs from it after the event.
 * `vicwur_cropsyst` builds its daily weather from a VIC case with one model step per day; for a sub-daily case give the `weather` arrays.
 * License and credits of the CropSyst components: see [License and credits](../downloads/code.md#license-and-credits) and `THIRD_PARTY_NOTICES.md`.
 * General limits: [Limits of the coupled system](../coupled/overview.md#limits).

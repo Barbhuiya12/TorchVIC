@@ -575,3 +575,15 @@ def _write_golden(n=10):
 if __name__ == "__main__":
     if "--write-golden" in sys.argv:
         _write_golden()
+
+
+def test_unapplied_adjustment_parameters_are_reported(tmp_path):
+    """[adjustment] events of non-thermal parameters are not applied; the build must say so."""
+    import warnings
+    from torchvic.crop.cropsyst import readers as rd
+    src = _paths.data("cropsyst_india/Database/Crop/Name/mustard_rapeseed.crp")
+    if not os.path.exists(src):
+        pytest.skip("mustard crop file not available")
+    crops = rd.crop_table([src])
+    with pytest.warns(UserWarning, match="TUE_at_1pKa_VPD"):
+        ph.phenology_params(crops)
