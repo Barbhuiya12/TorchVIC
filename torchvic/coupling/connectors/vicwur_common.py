@@ -244,6 +244,8 @@ class WurGroup(PhaseScheduler):
         core.stress_history = False
         for c in hooks:
             c.core_hooks(core)
+        # hooks set after construction bypass the constructor's checks
+        core.check_gwm_hooks()
         if state:
             core.state_fn = self._state_fn
         case = getattr(getattr(self.vic, 'driver', None), 'case', None)

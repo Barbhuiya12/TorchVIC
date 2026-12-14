@@ -228,6 +228,20 @@ class VicwurCore(object):
                       [2], global.c:46-58). Needs tile_fluxes
     """
 
+    def check_gwm_hooks(self):
+        """Refuse the hooks the GWM soil does not carry: wpwp_floor and
+        vcs_drain are wired on the VIC runoff only (column.step), not on
+        step_gwm. Called by the constructor and again by the coupling after
+        every member has set its hooks on the core."""
+        if self.gwm is None:
+            return
+        if self.wpwp_floor is not None:
+            raise ValueError('vicwur_core wpwp_floor is wired on the VIC '
+                             'runoff only (not gwm)')
+        if self.vcs_drain is not None and self.vcs_drain is not False:
+            raise ValueError('vicwur_core vcs_drain is wired on the VIC '
+                             'runoff only (not gwm)')
+
     def __init__(self, ksat=None, wcr=None, veg=None, veg_mask=None,
                  b_co2=None, catm=None, co2ref=_co2.CANOPY_CO2REF,
                  water_stress=False, stress_init=None, diagnostics=False,
@@ -243,13 +257,9 @@ class VicwurCore(object):
         #: OUT_GWRECHARGE / OUT_RECHARGE, in the water balance's outflow
         #: (VIC-WUR 3.0 put_data.c:537-538)
         self.gwm = gwm
-        if wpwp_floor is not None and gwm is not None:
-            raise ValueError('vicwur_core wpwp_floor is wired on the VIC '
-                             'runoff only (not gwm)')
-        if vcs_drain is not None and vcs_drain is not False \
-                and gwm is not None:
-            raise ValueError('vicwur_core vcs_drain is wired on the VIC '
-                             'runoff only (not gwm)')
+        self.wpwp_floor = wpwp_floor
+        self.vcs_drain = vcs_drain
+        self.check_gwm_hooks()
         if vcs_drain is True:
             vcs_drain = {}
         elif vcs_drain is False:
