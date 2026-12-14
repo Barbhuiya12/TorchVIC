@@ -79,7 +79,13 @@ with dS_buffers from the buffers' own contents before mapping. `X_out_Q` and
 `X_in_Q` are the exchanges inside a module group (next section); they are
 zero for a module that declares none. A
 non-conservative mapping, a buffer that loses an entry, or a module that
-counts a transfer differently from its partner does not close. Every ledger
+counts a transfer differently from its partner does not close. The sent and
+delivered amounts are measured from the exports and the mapped inputs, so
+`R_coupled` cancels them whatever a module booked; two checks tie them to the
+modules' own books: a module's `Q_out` (less `X_out_Q`) must be at least what
+it sent through its connections, and its `I_ext` (less `X_in_Q`, `X_in_E` and
+`X_dup`) at least what it received. A connector that exports more than it
+declared as an outflow, or an input it does not book, is a violation. Every ledger
 row records source, destination, quantity, amount (m3), units, location
 (grid), and the interval.
 
@@ -122,6 +128,22 @@ canopy) at every step: the DEL terms and the water error are differences of
 those totals, so their rounding is relative to the storage, not to the small
 change. A violation rejects the step (`ledger.on_violation: reject`) or
 is recorded (`warn`).
+The two precision values (eps, n_terms) stay in memory for the reconciliation; ledger.csv does not write them.
+
+The bound is a worst case: it grows like `n_terms`, the number of values summed
+(for VIC `n_terms = (8 n + 8) x cells`), and its magnitude includes the storage
+totals of every step of the window, whereas the rounding of a sum of independent
+terms grows more slowly (like `sqrt(n)`). The bound is therefore loose on a large
+domain. For VIC's Stehekin sample (20 cells, 5-day windows of 24 steps a day) the
+module tolerance is 1.36 m3 for a rain of 1.18e7 m3, 1.15e-7 of the rain, with a
+residual of 0 m3; the same formula on 291,273 cells gives about 1.7e-3 of the rain
+(computed from the formula, not a measured run). The per-cell check of VIC
+(`tolerance_mm`, 6.7e-8 mm on the sample) does not grow with the domain and stays
+tight. For the water exchanged between modules the check does not rely on the
+module tolerance: each module's declared `Q_out` and `I_ext` must cover what it
+sent and received through its connections, with an allowance that uses the water
+compared only (`eps x n_terms x` that water), so that an exchange error of a
+tenth of a percent is found on a domain-size run too.
 
 ## Cost
 

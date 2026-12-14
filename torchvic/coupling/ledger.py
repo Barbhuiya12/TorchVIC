@@ -33,7 +33,11 @@ received amounts leave Q_boundary / I_boundary / E_boundary, and an inflow
 declared as received (X_in_Q) with no matching sender (X_out_Q) stays in
 R_coupled, so the check fails. X_dup is water the model holds twice (the
 local dams' inflow); it is reported as `duplicate` and kept out of
-I_boundary, so that
+I_boundary. X_in_E and X_dup have no sender, so R_coupled does not contain
+them; they are held to the books instead: no module may receive less than it
+declares received (I_ext >= X_in_Q + X_in_E + X_dup + delivered) or send more
+than it books (Q_out >= X_out_Q + sent), and the consumed water applied again
+may not exceed the water booked as consumed (E_boundary >= 0). With these,
 
     P + I_boundary - ET - Q_boundary - E_boundary - dS + duplicate
         = R_coupled + closure
@@ -204,6 +208,7 @@ class Ledger(object):
                    closure=balance.closure, X_out_Q=balance.X_out_Q,
                    X_in_Q=balance.X_in_Q, X_in_E=balance.X_in_E,
                    X_dup=balance.X_dup, residual=r, tolerance=tol,
+                   eps=balance.eps, n_terms=int(balance.n_terms),
                    ok=not problems, cell=cell, **{
                        'detail_' + k: v for k, v in balance.detail.items()})
         return row, problems
@@ -239,7 +244,19 @@ class Ledger(object):
                    E_boundary=sum(r['E_other'] for r in rows) - x_inE,
                    closure=sum(r['closure'] for r in rows),
                    duplicate=dup, internal_group=x_in + x_inE)
-        problems = []
+        problems = self._reconcile_connections(rows, transfers)
+        # X_in_E has no sender in the graph, so R_c cannot see it: consumed
+        # water applied again must not exceed the water the modules booked
+        # as consumed (E_boundary below zero is water consumed twice)
+        e_slack = sum(self._amount_slack(r, abs(r['E_other']) + abs(
+            r.get('X_in_E', 0.0))) for r in rows)
+        if not math.isfinite(row['E_boundary']) or row['E_boundary'] < -e_slack:
+            problems.append('coupled water balance over [%g, %g) s does not '
+                            'close: the water declared as consumed water '
+                            'applied again (X_in_E %.6e m3) exceeds the '
+                            'E_other the modules booked (%.6e m3)'
+                            % (t0, t1, x_inE,
+                               sum(r['E_other'] for r in rows)))
         if not math.isfinite(Rc) or abs(Rc) > tol:
             problems.append('coupled water balance over [%g, %g) s does not '
                             'close: R = %.6e m3, tolerance %.3e m3 (sent '
@@ -247,6 +264,86 @@ class Ledger(object):
                             % (t0, t1, Rc, tol, out_, in_, dS_buffers))
         row['ok'] = not problems
         return row, problems
+
+    #: fewest values taken as summed into a module's terms (see _amount_slack)
+    MIN_TERMS = 10000
+
+    def _amount_slack(self, row, magnitude):
+        """Rounding allowance for comparing two sums of the same water: the
+        precision of the values summed (eps, the number of terms) times the
+        size of the water compared. Unlike the module's tolerance it does not
+        include the storage totals, so it stays tight on a large domain."""
+        eps = row.get('eps', 2.220446049250313e-16)
+        # a module's n_terms counts the terms of its balance, not the cells
+        # or steps that were summed into them; at least MIN_TERMS values are
+        # taken as summed (still far below any error worth finding)
+        return (self.factor * eps * max(int(row.get('n_terms', 1)),
+                                        self.MIN_TERMS) * magnitude)
+
+    def _reconcile_connections(self, rows, transfers):
+        """Problems where a module's own Balance does not cover its flux
+        connections. R_c above takes each connection's water from the
+        measured export (sent) and mapped input (delivered), so it cancels
+        for any export; it only stands for the modules' books if
+
+            Q_out - X_out_Q >= sent,   I_ext - X_in_Q - X_in_E - X_dup >= delivered
+
+        for every module (the rest of Q_out / I_ext leaves / enters the
+        coupled domain). An export the sender did not book as an outflow,
+        or an input the receiver did not book as an inflow, is water made
+        or lost through the connection."""
+        sent, got = {}, {}
+        for x in transfers:
+            if not x['internal']:
+                continue
+            if x.get('leg') == 'sent':
+                sent[x['source']] = sent.get(x['source'], 0.0) + x['amount']
+            elif x.get('leg') == 'delivered':
+                got[x['destination']] = (got.get(x['destination'], 0.0)
+                                         + x['amount'])
+        per = {}
+        for r in rows:
+            a = per.setdefault(r['module'], dict(Q=0.0, I=0.0, slack=0.0))
+            a['Q'] += r['Q_out'] - r.get('X_out_Q', 0.0)
+            a['I'] += (r['I_ext'] - r.get('X_in_Q', 0.0)
+                       - r.get('X_in_E', 0.0) - r.get('X_dup', 0.0))
+            a['slack'] += self._amount_slack(r, abs(r['Q_out'])
+                                             + abs(r['I_ext']))
+        problems = []
+        # the exchange terms a module declares are parts of its Q_out / I_ext
+        for r in rows:
+            sl = self._amount_slack(r, abs(r['Q_out']) + abs(r['I_ext']))
+            for what, whole, part in (
+                    ('Q_out', r['Q_out'], r.get('X_out_Q', 0.0)),
+                    ('I_ext', r['I_ext'], r.get('X_in_Q', 0.0)
+                     + r.get('X_in_E', 0.0) + r.get('X_dup', 0.0))):
+                if part > 0 and whole - part < -sl:
+                    problems.append(
+                        '%s: coupled water balance does not close: module '
+                        '%s declares %.6e m3 of its %s as an exchange inside '
+                        'its group but books %.6e m3'
+                        % (r['module'], r['module'], part, what, whole))
+        for name, a in per.items():
+            s_, g_ = sent.get(name, 0.0), got.get(name, 0.0)
+            slack = a['slack'] + self.factor * 2.220446049250313e-16 * (
+                abs(s_) + abs(g_))
+            for what, booked, moved in (('Q_out', a['Q'], s_),
+                                        ('I_ext', a['I'], g_)):
+                # only water that went through a connection is compared: a
+                # module's net I_ext / Q_out may carry other, negative terms
+                # (water taken out of its soil, a river that loses water),
+                # which say nothing about the connections
+                if moved <= 0:
+                    continue
+                if not math.isfinite(booked - moved) or booked - moved < -slack:
+                    problems.append(
+                        '%s: coupled water balance does not close: module '
+                        '%s %s %.6e m3 is less than the water %s through '
+                        'its connections (%.6e m3), tolerance %.3e m3'
+                        % (name, name, what, booked,
+                           'sent' if what == 'Q_out' else 'received',
+                           moved, slack))
+        return problems
 
     def accept(self, module_rows, coupled_row, transfers):
         self.balances.extend(module_rows)
@@ -312,7 +409,10 @@ class Ledger(object):
     def _flat(row):
         """`row` with its element-wise check ({'worst', 'residual_mm',
         'tolerance_mm'}, or None) spread over the CELL_COLUMNS."""
-        flat = {k: v for k, v in row.items() if k != 'cell'}
+        # eps and n_terms are the precision of the sums, kept in memory for
+        # the reconciliation; they are not part of the written file
+        flat = {k: v for k, v in row.items()
+                if k not in ('cell', 'eps', 'n_terms')}
         cell = row.get('cell')
         if cell is not None:
             flat.update(cell_worst=cell['worst'],
