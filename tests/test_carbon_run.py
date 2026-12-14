@@ -58,10 +58,9 @@ HYDROLOGY = ('runoff', 'baseflow', 'discharge_mm', 'et', 'transp',
              'canopy_storage')
 
 
-@pytest.fixture(scope='module')
-def wg():
-    """Three days of Walnut Gulch with the carbon library and forcings
-    bolted on."""
+def _walnut_gulch(first_day=0):
+    """Three days of Walnut Gulch, from the `first_day`-th, with the carbon
+    library and forcings bolted on."""
     import pandas as pd
     from torchvic.io.forcing import ImageForcing
 
@@ -73,8 +72,9 @@ def wg():
     fc = ImageForcing(gp.forcing_prefix, dom, force_type=gp.force_type)
     fields, times = fc.read(dtype=DT, device=DEVICE)
     n = 3 * steps
-    fields = {k: v[:n] for k, v in fields.items()}
-    dates = [pd.Timestamp(x).to_pydatetime() for x in times[:n]]
+    a = first_day * steps
+    fields = {k: v[a:a + n] for k, v in fields.items()}
+    dates = [pd.Timestamp(x).to_pydatetime() for x in times[a:a + n]]
     batch = image_run.ImageBatch(dom, dates, dtype=DT, device=DEVICE,
                                  elevation=image_run.band_mean_elevation(par))
     atm = image_run.build_atmosphere(fields, batch)
@@ -130,6 +130,19 @@ def wg():
                               carbon_options=carbon_options)
 
     return dict(run=run, atm=atm, mosaic=mosaic, n=n, steps=steps)
+
+
+@pytest.fixture(scope='module')
+def wg():
+    return _walnut_gulch()
+
+
+@pytest.fixture(scope='module')
+def wg_later():
+    """The same, from 11 January: a run that starts on 1 January rolls the
+    annual NPP at its first step (vic_run.c:274-277) and so cannot be seeded
+    with last year's production alone."""
+    return _walnut_gulch(first_day=10)
 
 
 @pytest.fixture(scope='module')
@@ -378,12 +391,12 @@ def test_respiration_splits_the_way_vic_splits_it(energy_run):
 SEEDED = dict(initial_pools=(500.0, 2000.0, 8000.0), annual_npp_prev=120.0)
 
 
-def test_seeded_pools_respire_and_receive_litterfall(wg):
+def test_seeded_pools_respire_and_receive_litterfall(wg_later):
     """VIC reads the pools and last year's production from its state file.
     Given both, the litter must gain litterfall and lose respiration, and the
     other two must gain what the litter passes on and lose their own.
     """
-    on = wg['run'](True, SEEDED, full_energy=True)
+    on = wg_later['run'](True, SEEDED, full_energy=True)
     lit = on['carbon_CLitter']
     assert float(on['carbon_Litterfall'].min()) > 0.0
     assert float(on['carbon_RhLitter'].min()) > 0.0
@@ -393,11 +406,12 @@ def test_seeded_pools_respire_and_receive_litterfall(wg):
     assert float((step - want).abs().max()) < 1e-9
 
 
-def test_the_intermediate_pool_receives_what_the_litter_does_not_exhale(wg):
+def test_the_intermediate_pool_receives_what_the_litter_does_not_exhale(
+        wg_later):
     """:174-176 -- the fraction of litter respiration that does not reach
     the air is split between the intermediate and slow pools."""
     from torchvic.core import carbon
-    on = wg['run'](True, SEEDED, full_energy=True)
+    on = wg_later['run'](True, SEEDED, full_energy=True)
     passed = (1.0 - carbon.SRESP_FAIR) * on['carbon_RhLitter']
     inter = on['carbon_CInter']
     step = inter[1:] - inter[:-1]
@@ -405,7 +419,7 @@ def test_the_intermediate_pool_receives_what_the_litter_does_not_exhale(wg):
     assert float((step - want).abs().max()) < 1e-9
 
 
-def test_vic5_empties_the_slow_pools_3600_times_too_fast(wg):
+def test_vic5_empties_the_slow_pools_3600_times_too_fast(wg_later):
     """compute_soil_resp.c:180-192 divides the litter pool's turnover time by
     SEC_PER_DAY/dt and the other two by HOURS_PER_DAY/dt, with dt in seconds.
     VIC 4.2.d had dt in hours and wrote 365.25*24/dt on all three lines.
@@ -415,8 +429,8 @@ def test_vic5_empties_the_slow_pools_3600_times_too_fast(wg):
     must not move at all.
     """
     from torchvic.core import carbon
-    a = wg['run'](True, SEEDED, full_energy=True)
-    b = wg['run'](True, dict(SEEDED, soil_respiration='per_second'),
+    a = wg_later['run'](True, SEEDED, full_energy=True)
+    b = wg_later['run'](True, dict(SEEDED, soil_respiration='per_second'),
                   full_energy=True)
     assert float((a['carbon_RhLitter'] - b['carbon_RhLitter']).abs().max()) \
         < 1e-30

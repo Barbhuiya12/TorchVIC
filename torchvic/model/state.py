@@ -402,7 +402,9 @@ def from_vic_file(fs, cold, cv, frozen_soil=False, n_frost=1, any_over=False):
     wd = (out['wdew'] * cv).sum(1)
     out['report'] = dict(total_moist=tm, swe_canopy=swe + can, wdew=wd,
                          storage=tm + swe + wd + can)
-    # the file already holds the year turnover of a 31 December state
+    # the file does not say which day its last step was, and nothing carried
+    # depends on it: the carbon's year turnover is done by the steps dated
+    # 1 January, not at a boundary between two runs
     out['last_yday'] = 1
     out['vic_aux'] = dict(
         snow_flux=fs['snow_flux'], long_under_out=fs['long_under_out'],

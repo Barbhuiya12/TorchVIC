@@ -469,14 +469,12 @@ def collect(case, out):
                            if swnet is not None else alb)
     if st['carbon'] is not None:
         c = st['carbon']
+        # The pair as the loop holds it. vic_run.c:274-277 turns the year over
+        # at the top of every step dated 1 January, after vic_store has
+        # written the state of 31 December, so VIC's file holds the pair
+        # before the turnover, as this does.
         for k, _ in _CARBON_KEYS:
             d[k] = N(c[k])
-        # vic_run.c:301-306 turns the year over after the last step of 31
-        # December, so VIC's file holds the turned-over pair; the loop
-        # does it before the next year's first step
-        if _ends_year(case, st):
-            d['annual_npp_prev'] = d['annual_npp'].copy()
-            d['annual_npp'] = np.zeros_like(d['annual_npp'])
     sz = st.get('snow_zero')
     if sz:
         # the snow-free fast path's cached zero stand-in: not VIC's, but
@@ -556,14 +554,6 @@ def _lake_vic_vars(L_):
         'STATE_LAKE_ICE_SNOW_ALBEDO': L_['SAlbedo'],
         'STATE_LAKE_ICE_SNOW_DEPTH': L_['sdepth'],
     }
-
-
-def _ends_year(case, st):
-    """The state's last step is the last of 31 December."""
-    step = dt.timedelta(seconds=86400.0 / st['steps_per_day'])
-    nxt = st['last_date'] + step
-    return nxt.month == 1 and nxt.day == 1 and nxt.hour == 0 and \
-        nxt.minute == 0 and nxt.second == 0
 
 
 def write_state_file(path, case, out, when=None):
