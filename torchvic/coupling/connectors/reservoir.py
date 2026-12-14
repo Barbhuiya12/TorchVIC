@@ -324,7 +324,7 @@ class ReservoirConnector(SweepPlugin, Connector):
     def load_state(self, blob):
         for k in self.engine._STATE:
             getattr(self.engine, k).copy_(blob['engine'][k].to(self.dev))
-        self.engine._refresh(int(self.engine.month))
+        self.engine.settle()
         self._cal = self._cal_next = blob['cal']
         self.staged = None
 

@@ -209,6 +209,124 @@ def test_hanasaki_learns_climatology_online_then_operates():
     assert float(res.sched.abs().sum()) > 0
 
 
+def _learn(res, start, inflow, dem, m=0):
+    """Step a learning reservoir (3 steps a month, calendar month `start + m`
+    first) until its climatology is complete.  Returns the month index at
+    which that happened, the storage before it and the calendar month."""
+    while True:
+        cal = (start + m) % 12
+        S = float(res.storage[0])
+        res.new_month(cal, 2000 + (start + m) // 12)
+        if bool((res.n_years > 0).all()) or m >= 30:
+            return m, S, cal
+        for _ in range(3):
+            op(res, inflow[cal] * DT, request=dem[cal] * DT)
+        m += 1
+
+
+def _check_first_plan(res, done, S, cal, inflow, dem, cap, q_env):
+    assert done == 12
+    Iy, Dy = inflow.mean(), dem.mean()
+    k = min(S / (0.85 * cap), 1 / 0.85)
+    want = k * np.array([_documented_release(Iy, q_env, Dy, d) for d in dem])
+    np.testing.assert_allclose(res.sched[0].numpy(), want, rtol=1e-12)
+    assert int(res.op_month[0]) == (int(np.argmin(np.cumsum(inflow - Iy))) + 1) % 12
+    # the very next step follows the schedule: rule release above Q_env
+    op(res, inflow[cal] * DT, request=dem[cal] * DT)
+    assert float(res.last['release']) / DT == pytest.approx(
+        max(want[cal] - q_env, 0.0), rel=1e-12)
+
+
+@pytest.mark.parametrize('q_env', [0.0, 5.0])
+@pytest.mark.parametrize('start', [0, 2, 5])
+def test_learned_climatology_is_planned_when_it_completes(start, q_env):
+    """Online learning: the first real schedule is planned in the month the
+    twelfth monthly mean closes, whatever the calendar month and Q_env, and
+    the first operational year starts at the month after the minimum of the
+    learned inflow anomaly (not at a month left over from an empty plan)."""
+    cap = 1e9
+    inflow = 4.0 + np.arange(12)                 # m3/s by calendar month
+    dem = 2.0 + 0.5 * np.arange(12)
+    r, res = mk([1], [cap], rule=RULE_HANASAKI, irrigation=[True],
+                init_frac=0.5, q_env=np.array([q_env]))
+    done, S, cal = _learn(res, start, inflow, dem)
+    _check_first_plan(res, done, S, cal, inflow, dem, cap, q_env)
+
+
+@pytest.mark.parametrize('q_env', [0.0, 5.0])
+def test_a_learning_reservoir_has_no_operational_year_month(q_env):
+    """-1 means that no schedule has been planned.  The reset does not plan
+    from an empty climatology (that left month 1, a start month that looked
+    real), and nothing plans while a month is still missing."""
+    inflow = 4.0 + np.arange(12)
+    dem = 2.0 + 0.5 * np.arange(12)
+    r, res = mk([1], [1e9], rule=RULE_HANASAKI, irrigation=[True],
+                init_frac=0.5, q_env=np.array([q_env]))
+    assert int(res.op_month[0]) == -1
+    for m in range(12):
+        res.new_month(m, 2000)
+        assert not bool((res.n_years > 0).all())
+        assert int(res.op_month[0]) == -1
+        for _ in range(3):
+            op(res, inflow[m] * DT, request=dem[m] * DT)
+    res.new_month(0, 2001)                       # the twelfth mean closes
+    assert bool((res.n_years > 0).all())
+    assert int(res.op_month[0]) >= 0
+
+
+@pytest.mark.parametrize('q_env', [0.0, 5.0])
+@pytest.mark.parametrize('start', [0, 2, 5])
+def test_a_state_saved_mid_learning_by_the_previous_release_plans_on_completion(
+        start, q_env):
+    """The previous release planned once from the empty climatology at reset
+    and kept the month that plan left (1) while learning, never -1.  A state
+    in that format, loaded half way through the learning, must plan the first
+    real schedule in the month the climatology completes, as a fresh run does
+    (a restart from a yearly chunk end must not wait for the stale month)."""
+    cap = 1e9
+    inflow = 4.0 + np.arange(12)
+    dem = 2.0 + 0.5 * np.arange(12)
+    kw = dict(rule=RULE_HANASAKI, irrigation=[True], init_frac=0.5,
+              q_env=np.array([q_env]))
+    r, old = mk([1], [cap], **kw)
+    # the reset of the previous release: an empty-climatology plan for all
+    old._plan(torch.ones(1, dtype=torch.bool))
+    old._refresh(0)
+    assert int(old.op_month[0]) == 1
+    for m in range(6):                           # learning, no schedule planned
+        cal = (start + m) % 12
+        old.new_month(cal, 2000 + (start + m) // 12)
+        for _ in range(3):
+            op(old, inflow[cal] * DT, request=dem[cal] * DT)
+    sd = old.state_dict()
+    assert int(sd['op_month'][0]) == 1           # legacy format
+    assert not bool((sd['n_years'] > 0).all())   # still learning
+    r, res = mk([1], [cap], **kw)
+    res.load_state_dict(sd)
+    done, S, cal = _learn(res, start, inflow, dem, m=6)
+    _check_first_plan(res, done, S, cal, inflow, dem, cap, q_env)
+
+
+def test_loading_a_state_keeps_the_month_of_a_complete_climatology():
+    """Only a reservoir still learning has its operational-year month reset on
+    load; a complete climatology keeps the month it was planned with."""
+    clim = 4.0 + np.arange(12)
+    r, res = mk([1, 3], [1e9, 1e9], rule=RULE_HANASAKI, irrigation=[True, True],
+                init_frac=0.5, q_env=np.array([5.0, 5.0]))
+    res.n_years[0] += 1                          # dam 0: complete, dam 1: empty
+    res.clim_in[0] = torch.as_tensor(clim)
+    res.clim_dem[0] = torch.as_tensor(0.5 * clim)
+    res._plan(res.n_years.gt(0).all(1))
+    sd = res.state_dict()
+    m0 = int(sd['op_month'][0])
+    assert m0 == (int(np.argmin(np.cumsum(clim - clim.mean()))) + 1) % 12
+    sd['op_month'][1] = 1                        # legacy value of an empty dam
+    r, res = mk([1, 3], [1e9, 1e9], rule=RULE_HANASAKI, irrigation=[True, True],
+                init_frac=0.5, q_env=np.array([5.0, 5.0]))
+    res.load_state_dict(sd)
+    assert res.op_month.tolist() == [m0, -1]
+
+
 # -- coupling with the router --------------------------------------------------
 def drive(r, res, nt=60, seed=0, request=True, evap=True, month_len=10):
     g = np.random.default_rng(seed)

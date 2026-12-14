@@ -88,7 +88,7 @@ The `rule` column selects one of three rules.
 * `target`: the release per step is the storage above the target fraction of capacity for the month (`target_frac`) divided by `relax_steps` (connector option, default 10).
 * `pass`: run of river.
 
-The `hanasaki` rule computes twelve monthly target releases from the monthly climatology of inflow and demand and from the environmental flow `q_env`. The climatology is prescribed with the connector options `inflow_clim` and `demand_clim` (12 monthly values in m3 s-1, January first, shared by all dams or one set per dam) or learned online as a running mean over the simulated years. Until it covers all twelve months a dam passes its inflow through. The release is scaled by the storage at the start of the operational year relative to the desired maximum (alpha = 0.85, Hanasaki et al., 2006), and blended with the monthly inflow for a dam whose capacity is below half its mean annual inflow volume. The operational year starts in the month after the minimum of the cumulative inflow anomaly (the running sum of the monthly inflow minus its annual mean), that is at the start of the filling season. This is a simplification of the rule of the paper.
+The `hanasaki` rule computes twelve monthly target releases from the monthly climatology of inflow and demand and from the environmental flow `q_env`. The climatology is prescribed with the connector options `inflow_clim` and `demand_clim` (12 monthly values in m3 s-1, January first, shared by all dams or one set per dam) or learned online as a running mean over the simulated years. Until it covers all twelve months a dam passes its inflow through. A learned climatology is planned the month its twelfth monthly mean closes (a prescribed one at the start of the run), and the schedule is planned again at the start of each operational year. The release is scaled by the storage at the start of the operational year relative to the desired maximum (alpha = 0.85, Hanasaki et al., 2006), and blended with the monthly inflow for a dam whose capacity is below half its mean annual inflow volume. The operational year starts in the month after the minimum of the cumulative inflow anomaly (the running sum of the monthly inflow minus its annual mean), that is at the start of the filling season. This is a simplification of the rule of the paper.
 
 ### Storage update
 
@@ -96,7 +96,7 @@ Per step, storage is updated by the inflow, evaporation, withdrawal and release.
 
 ### Calendar, state and restart
 
-The rules are monthly. `start_date` (YYYY-MM-DD, default 2000-01-01) is the date of t = 0. The engine's `new_month(month, year)` runs at the first step and whenever the date enters a new month. State (storage, histories, targets, accumulators) is checkpointed, so a run can be restarted.
+The rules are monthly. `start_date` (YYYY-MM-DD, default 2000-01-01) is the date of t = 0. The engine's `new_month(month, year)` runs at the first step and whenever the date enters a new month. State (storage, histories, targets, accumulators) is checkpointed, so a run can be restarted. A state saved by release 0.4.10 while a climatology was still being learned loads too: the operational-year month of a dam without a complete climatology is cleared on load, and the first schedule is planned in the month the climatology completes.
 
 ### Ledger
 
