@@ -167,3 +167,29 @@ def test_a_study_whose_observation_misses_the_run_window_reports_nan(tmp_path):
     assert all(v != v for v in rep['runoff'].values()), rep['runoff']
     # the observation that does overlap is still scored
     assert abs(rep['baseflow']['nse'] - 1.0) < 1e-9
+
+
+def _edited(tmp_path, old, new):
+    path, _ = _study_file(tmp_path)
+    bad = tmp_path / 'edited.yaml'
+    text = open(path).read()
+    assert old in text
+    bad.write_text(text.replace(old, new, 1))
+    return str(bad)
+
+
+def test_a_misspelt_study_key_is_refused_not_ignored(tmp_path):
+    path, _ = _study_file(tmp_path)
+    for old, new in (('steps:', 'stpes:'), ('case:', 'cases:'),
+                     ('metrics:', 'metric:')):
+        with pytest.raises(KeyError, match='unknown key'):
+            config.load(_edited(tmp_path, old, new))
+
+
+def test_an_observation_cell_outside_the_case_is_refused_at_load(tmp_path):
+    path, _ = _study_file(tmp_path)
+    bad = tmp_path / 'cells.yaml'
+    text = open(path).read()
+    bad.write_text(text.replace('{file: obs_runoff.txt}', '{file: obs_runoff.txt, cells: 9999}', 1))
+    with pytest.raises(IndexError, match='outside'):
+        config.load(str(bad))

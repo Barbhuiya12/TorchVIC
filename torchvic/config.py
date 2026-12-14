@@ -361,6 +361,23 @@ class Observation(object):
         return v.reshape(-1, 1).expand_as(sim)
 
 
+_STUDY_KEYS = {'case', 'observations', 'report'}
+_OBS_KEYS = {'file', 'freq', 'cells', 'agg', 'column', 'date_column',
+             'date_format'}
+_REPORT_KEYS = {'metrics'}
+
+
+def _only_known(where, got, known, path):
+    """A key the study file spells and nothing reads is a typo that changes
+    the run without a word: refuse it."""
+    bad = sorted(str(k) for k in got if k not in known)
+    if bad:
+        raise KeyError('%s: unknown key%s %s in %s; known: %s'
+                       % (path, 's' if len(bad) > 1 else '',
+                          ', '.join(repr(k) for k in bad), where,
+                          ', '.join(sorted(known))))
+
+
 class Study(object):
     """A loaded study file: the case, and the observations to report on."""
 
@@ -375,12 +392,17 @@ class Study(object):
         self.cfg, self.path = cfg, path
         base = os.path.dirname(os.path.abspath(path))
         say = log or (lambda *a: None)
+        _only_known('the study file', cfg, _STUDY_KEYS, path)
         c = dict(cfg.get('case') or {})
         bad = sorted(set(c) - self.CASE_KEYS)
         if bad:
             raise ValueError('%s: unknown case option(s) %s (known: %s)'
                              % (path, ', '.join(bad),
                                 ', '.join(sorted(self.CASE_KEYS))))
+        for _n, _sp in (cfg.get('observations') or {}).items():
+            if isinstance(_sp, dict):
+                _only_known('observation %r' % _n, _sp, _OBS_KEYS, path)
+        _only_known('report', cfg.get('report') or {}, _REPORT_KEYS, path)
         sample_data = (overrides or {}).pop('sample_data', None)
         c.update(overrides or {})
         if 'global_param' not in c:
@@ -423,6 +445,14 @@ class Study(object):
             n = self.case.n_steps
             if spec.get('freq', 'step') == 'daily':
                 n = self.case.n_steps // self.case.model_steps
+            cl = spec.get('cells', 'mean')
+            if cl != 'mean':
+                for i in ([cl] if isinstance(cl, int) else list(cl)):
+                    if not -self.case.n_cells <= int(i) < self.case.n_cells:
+                        raise IndexError(
+                            '%s: observation %r: cell %s is outside the '
+                            '%d cells of the case' % (path, name, i,
+                                                       self.case.n_cells))
             self.observations[name] = Observation(
                 name, read_series(_resolve(spec['file'], base), n,
                                   self.case.dtype, self.device,
