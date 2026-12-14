@@ -281,12 +281,19 @@ def _days(when):
 
 
 def refuse_unsupported(case):
-    """The configurations whose VIC state this module does not cover."""
+    """The configurations in which this module does not write a VIC state
+    file (STATENAME). Reading one (INIT_STATE) is not restricted: nothing the
+    read takes from the file depends on the run's calendar."""
     o = case.options
     why = []
+    from .forcing import is_cftime
+    dates = getattr(case, 'dates', None)
+    if dates and is_cftime(dates[0]):
+        why.append('a run on the %s calendar (the file\'s time is written '
+                   'on the proleptic Gregorian one)' % dates[0].calendar)
     if why:
-        raise ValueError('a VIC state file (STATENAME / INIT_STATE) is not '
-                         'covered for: ' + '; '.join(why))
+        raise ValueError('a VIC state file (STATENAME) is not covered for: '
+                         + '; '.join(why))
 
 
 def colmap(case):
@@ -825,6 +832,7 @@ def save_plan(case):
     name = gp.get('STATENAME') if gp is not None else None
     if not name:
         return None
+    refuse_unsupported(case)
     y, m, d = (gp.get_int('STATEYEAR') or 0, gp.get_int('STATEMONTH') or 0,
                gp.get_int('STATEDAY') or 0)
     sec = gp.get_int('STATESEC') or 0
@@ -926,7 +934,6 @@ def read_state_file(path, case):
     ValueError where VIC's check_init_state_file stops, and for a file that
     lacks a tile the model has."""
     import netCDF4 as nc4
-    refuse_unsupported(case)
     cv = case.mosaic.cv.detach().cpu().double().numpy()
     live = cv > 0.0
     rows, cols, ny, nx = _grid(case)
@@ -1021,6 +1028,8 @@ def _read(nc4, path, case, live, rows, cols, refs):
                         np.ma.filled(ds[v][:].astype(float), np.nan), kind)
             out['lake_tv'] = tv or None
         out['time'] = float(ds['time'][0])
+        out['time_units'] = getattr(ds['time'], 'units', None)
+        out['calendar'] = getattr(ds['time'], 'calendar', None)
         if 'TV_ROUTING_TAIL' in ds.variables:
             x = np.ma.filled(ds['TV_ROUTING_TAIL'][:].astype(float), np.nan)
             if x.ndim == 3:                     # a file written before bands
@@ -1055,6 +1064,7 @@ def initial_state_from_file(path, case, device=None, dtype=None):
     tail = f.get('routing_tail')
     st = dict(
         source='vic_file', path=path, time=f['time'],
+        time_units=f.get('time_units'), calendar=f.get('calendar'),
         routing_prefix=None if tail is None else T(tail),
         moist=T(f['STATE_SOIL_MOISTURE']),
         soil_ice=T(f['STATE_SOIL_ICE']),
@@ -1111,14 +1121,53 @@ def initial_state_from_file(path, case, device=None, dtype=None):
     return st
 
 
+def _file_date(st):
+    """The date a state file's `time` stands for, decoded with the units and
+    the calendar the file carries (vic_store.c writes both from the global
+    file's TIME_UNITS and CALENDAR; TorchVIC's own files are days since
+    0001-01-01 on the proleptic Gregorian one)."""
+    import cftime
+    return cftime.num2date(
+        st['time'], st.get('time_units') or 'days since 0001-01-01 00:00:00',
+        calendar=st.get('calendar') or 'proleptic_gregorian',
+        only_use_cftime_datetimes=True)
+
+
 def check_start(case, st):
     """VIC does not compare the state's time with the run's start
-    (vic_restore.c reads the file as it is); a mismatch is announced."""
+    (vic_restore.c reads the file as it is); a mismatch is announced. The
+    two dates are compared as dates: the file's time decoded in the file's
+    own calendar, the run's start in the run's (a cftime stamp of a NOLEAP or
+    360_day run is not converted to a Gregorian date, which 30 February of a
+    360_day axis does not have)."""
     import warnings
-    t0 = _days(_as_datetime(case.dates[0]))
-    if abs(t0 - st['time']) > 1e-9:
+    from .forcing import is_cftime
+    start = case.dates[0]
+    if not is_cftime(start):
+        start = _as_datetime(start)
+    try:
+        when = _file_date(st)
+    except (ValueError, OverflowError, TypeError) as e:
         warnings.warn(
-            'INIT_STATE %s is the model at %.6f days since 0001-01-01 and '
-            'the run starts at %.6f: VIC starts from it all the same '
+            'INIT_STATE %s: the file\'s time (%s) cannot be decoded (%s); '
+            'VIC starts from it all the same (vic_restore.c does not '
+            'compare it with the run\'s start)' % (
+                st['path'], st['time'], e))
+        return
+
+    def stamp(x):
+        return '%04d-%02d-%02d %02d:%02d:%02d' % (
+            x.year, x.month, x.day, x.hour, x.minute, x.second)
+
+    def second_of_day(x):
+        return x.hour * 3600 + x.minute * 60 + x.second + x.microsecond * 1e-6
+
+    if ((when.year, when.month, when.day) !=
+            (start.year, start.month, start.day)
+            or abs(second_of_day(when) - second_of_day(start)) > 1e-3):
+        warnings.warn(
+            'INIT_STATE %s is the model at %s (%s calendar) and the run '
+            'starts at %s (%s calendar): VIC starts from it all the same '
             '(vic_restore.c does not compare the two)' % (
-                st['path'], st['time'], t0))
+                st['path'], stamp(when), when.calendar, stamp(start),
+                getattr(start, 'calendar', 'proleptic_gregorian')))

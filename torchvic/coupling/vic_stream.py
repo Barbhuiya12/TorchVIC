@@ -377,6 +377,22 @@ def _min_tair(fc, a, b, step):
     return lo
 
 
+def _axis_days(times):
+    """The days of the forcing's time axis, as days of the axis's own calendar.
+
+    numpy days (`datetime64[D]`) are Gregorian: on a NOLEAP axis 1 March of a
+    Gregorian leap year would be 29 February + 1 and 30 February of a 360_day
+    axis has no numpy date at all. A cftime axis is counted in cftime days of
+    its calendar."""
+    from ..io.forcing import calendar_stamp, is_cftime
+    if not is_cftime(np.asarray(times).flat[0]):
+        return times.astype('datetime64[D]')
+    day = np.empty(len(times), dtype=object)
+    for i, x in enumerate(times):
+        day[i] = calendar_stamp(x, x.year, x.month, x.day)
+    return day
+
+
 def open_stream(global_file, device, dtype, core=None, no_energy=False,
                 sample_data=None, stream='auto', daily=False, steps=0,
                 first_step=0, window_steps=None, feed=None, prefetch=2,
@@ -517,12 +533,11 @@ def open_stream(global_file, device, dtype, core=None, no_energy=False,
         if dev.index is not None:
             torch.cuda.set_device(dev)
         torch.zeros(1, device=dev)
-    import pandas as pd
     host = None
     if is_daily:
         from ..forcing import daily as daily_forcing
         fields, times = fc.read(dtype=dtype, device='cpu', log=say)
-        day = times.astype('datetime64[D]')
+        day = _axis_days(times)
         # the days of the window above (STARTDAY to ENDDAY, or NRECS): a
         # global file with NRECS has no end date
         a0_, b0_ = w0, w1
@@ -556,7 +571,7 @@ def open_stream(global_file, device, dtype, core=None, no_energy=False,
     else:
         stamps_sub = times[w0:w1]
         a0 = w0
-    dates = [pd.Timestamp(x).to_pydatetime() for x in stamps_sub]
+    dates = C._step_dates(stamps_sub)
     say('%d steps at %d/day (%s .. %s), %d cells'
         % (len(dates), spd, dates[0], dates[-1], nc))
     runoff_steps = gp.get_int('RUNOFF_STEPS_PER_DAY')

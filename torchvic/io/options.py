@@ -72,7 +72,11 @@ _SAME = ('; VIC 5.1.0\'s own output is bit-identical with and without it '
          'energy balance, every output variable)')
 _STATE = ('a VIC image-driver state file is written at the end of the step '
           'that reaches STATEYEAR/STATEMONTH/STATEDAY/STATESEC '
-          '(check_save_state_flag.c; vic_store.c) in every configuration: '
+          '(check_save_state_flag.c; vic_store.c) in every configuration '
+          'on the Gregorian calendar (a run on a NOLEAP, 360_day or other '
+          'non-Gregorian calendar is refused by name: the file\'s time is '
+          'written on the proleptic Gregorian one, where VIC writes it on '
+          'the global file\'s calendar): '
           'the STATE_* variables of FULL_ENERGY TRUE and FALSE, '
           'FROZEN_SOIL/SPATIAL_FROST, SPATIAL_SNOW, SNOW_BAND, CARBON, '
           'LAKES, CLOSE_ENERGY, QUICK_FLUX FALSE and the daily step, '
@@ -131,8 +135,12 @@ IMAGE_OPTIONS = {
         (('STANDARD', 'GREGORIAN', 'PROLEPTIC_GREGORIAN', 'NOLEAP',
           '365_DAY', '360_DAY', 'JULIAN', 'ALL_LEAP', '366_DAY'),
          IMPLEMENTED,
-         'the dates are the forcing file\'s; a CALENDAR that disagrees with '
-         'the forcing\'s calendar is refused')),
+         'the dates are the forcing file\'s, with the day of year and the '
+         'month lengths of that calendar (NOLEAP, 360_day, ... included); a '
+         'CALENDAR that disagrees with the forcing\'s calendar is refused; '
+         'a state file is read on any calendar (INIT_STATE), but writing '
+         'one (STATENAME) and OUTPUT_FORCE TRUE are refused on a '
+         'non-Gregorian calendar')),
     # -- files --------------------------------------------------------------
     'DOMAIN': _o((ANY, IMPLEMENTED, 'the domain file (io.domain)')),
     'DOMAIN_TYPE': _o((ANY, IMPLEMENTED,
@@ -562,7 +570,8 @@ IMAGE_OPTIONS = {
          'files (full_data_<lat>_<lon>, the 8 default variables or the '
          'global file\'s N_OUTFILES/OUTVAR; ASCII or BINARY_OUTPUT, '
          'ALMA_OUTPUT, PRT_HEADER). Byte-identical to vicNl on sub-daily '
-         'forcing (tests/test_refused_zero.py)')),
+         'forcing (tests/test_refused_zero.py); VIC 4.2.d has one calendar, '
+         'so a forcing on a non-Gregorian calendar is refused by name')),
 }
 
 #: VIC's defaults where the file is silent (initialize_options.c 5.1.0).
