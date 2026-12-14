@@ -206,7 +206,8 @@ class Reservoirs:
     place, so `capture` can record a step in a CUDA graph.  Calendar work
     (`new_month`) is host side and runs between steps."""
 
-    _STATE = ('storage', 'active', 'clim_in', 'clim_dem', 'n_years', 'sched',
+    _STATE = ('storage', 'active', 'clim_in', 'clim_dem', 'n_years', 'n_years_dem',
+              'sched',
               'k', 'op_month', 'month', 'led', 'led_last', 'snap', 'nstep',
               'snap_n')
 
@@ -277,12 +278,14 @@ class Reservoirs:
         self.active = torch.ones(R, dtype=torch.bool, device=dev)
         self.clim_in, self.clim_dem = z(R, 12), z(R, 12)
         self.n_years = z(R, 12)
+        self.n_years_dem = z(R, 12)              # weight of the demand climatology
         pi, pd, py = self._prescribed
         if pi is not None:
             self.clim_in = torch.as_tensor(np.asarray(pi), device=dev, dtype=dt_).expand(R, 12).clone()
             self.n_years += py
         if pd is not None:
             self.clim_dem = torch.as_tensor(np.asarray(pd), device=dev, dtype=dt_).expand(R, 12).clone()
+            self.n_years_dem += py
         self.sched = z(R, 12)                    # target release m3/s by calendar month
         self.k = z(R)
         # operational-year start month; -1 until a schedule is planned from a
@@ -315,7 +318,10 @@ class Reservoirs:
 
     def load_state_dict(self, sd):
         for k in self._STATE:
-            getattr(self, k).copy_(sd[k].to(self.dev))
+            # a state saved before the demand weight existed learned both
+            # climatologies with the one weight
+            src = sd['n_years'] if k == 'n_years_dem' and k not in sd else sd[k]
+            getattr(self, k).copy_(src.to(self.dev))
         self.settle()
 
     def settle(self):
@@ -346,10 +352,12 @@ class Reservoirs:
         qd = (self.led[2] - self.snap[1]) / n / self.dt
         w = self.n_years[:, m_prev]
         new_in = (self.clim_in[:, m_prev] * w + qi) / (w + 1)
-        new_dem = (self.clim_dem[:, m_prev] * w + qd) / (w + 1)
+        wd = self.n_years_dem[:, m_prev]
+        new_dem = (self.clim_dem[:, m_prev] * wd + qd) / (wd + 1)
         self.clim_in[:, m_prev] = torch.where(has, new_in, self.clim_in[:, m_prev])
         self.clim_dem[:, m_prev] = torch.where(has, new_dem, self.clim_dem[:, m_prev])
         self.n_years[:, m_prev] = w + has.to(self.dtype)
+        self.n_years_dem[:, m_prev] = wd + has.to(self.dtype)
         self.snap[0].copy_(self.led[8]); self.snap[1].copy_(self.led[2])
         self.snap_n.copy_(self.nstep)
         self.month.fill_(int(month))

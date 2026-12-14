@@ -509,3 +509,21 @@ def test_timing_1000_reservoirs():
     assert float(r.balance().abs().max()) / float(r.in_runoff.max()) < 1e-12
     if dev == 'cuda':
         assert ms < (1.0 if 'H200' in torch.cuda.get_device_name() else 3.0)
+
+
+def test_prescribed_climatologies_keep_their_own_weight():
+    """Prescribing only the inflow (or only the demand) climatology must not
+    bias the other: each average carries its own count of years."""
+    I = np.full(12, 10.0)
+    for kw, key in ((dict(inflow_clim=I, clim_years=10.0), 'dem'),
+                    (dict(demand_clim=np.full(12, 2.0), clim_years=5.0), 'dem')):
+        r, res = mk([1], [1e9], rule=RULE_HANASAKI, irrigation=[True], init_frac=0.5, **kw)
+        for m in range(2):
+            res.new_month(m, 2000)
+            for _ in range(3):
+                op(res, 10.0 * DT, request=4.0 * DT)
+        res.new_month(2, 2000)
+        if 'inflow_clim' in kw:      # demand learned from nothing: first year is the observation
+            assert abs(res.clim_dem[0, 0].item() - 4.0) < 1e-9
+        else:                        # prescribed 2.0 with weight 5, one observation of 4.0
+            assert abs(res.clim_dem[0, 0].item() - (2.0 * 5 + 4.0) / 6) < 1e-9
