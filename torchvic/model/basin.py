@@ -1475,9 +1475,14 @@ def simulate(batch, atm, p, soil_params,
     # has them at zero (initialize_soil.c:46-48) and grows no litter until a
     # year has passed. Both are legitimate starting points and neither is a
     # default anyone should get by accident, so the zero start is the
-    # default and a restart says so.
+    # default and a restart says so. The file also holds the running total
+    # of the year in progress (AnnualNPP); the first step dated 1 January
+    # makes it last year's (vic_run.c:274-277), so a restart on that day
+    # has to give the running total, and a seeded last year's production
+    # alone is replaced by zero there, as it is in VIC.
     _init_pools = co.pop('initial_pools', None)
     _init_npp_prev = co.pop('annual_npp_prev', None)
+    _init_npp = co.pop('annual_npp', None)
     _rg = co.pop('gas_constant', 'vic5')
     if _rg not in ('vic5', 'per_mol'):
         raise ValueError("carbon_options['gas_constant'] must be 'vic5' or "
@@ -1858,9 +1863,9 @@ def simulate(batch, atm, p, soil_params,
     # every step of a sub-daily February.
     months = [d.month - 1 for d in batch.dates]
     # The day of year, for the one thing in the step loop that turns over on
-    # the first of January: vic_run.c:301-306 rolls the running annual net
+    # the first of January: vic_run.c:274-277 rolls the running annual net
     # primary production into last year's, which feeds the next year's
-    # litterfall.
+    # litterfall, at the top of every step dated 1 January.
     ydays = [d.timetuple().tm_yday for d in batch.dates]
     if len(months) != nt:
         raise ValueError('the date axis has %d entries and the forcing %d '
@@ -2083,7 +2088,8 @@ def simulate(batch, atm, p, soil_params,
                         else v.clone())
             _p3 = _init_pools or (None, None, None)
             carbon_state = dict(c_litter=_pool(_p3[0]), c_inter=_pool(_p3[1]),
-                                c_slow=_pool(_p3[2]), annual_npp=_z.clone(),
+                                c_slow=_pool(_p3[2]),
+                                annual_npp=_pool(_init_npp),
                                 annual_npp_prev=_pool(_init_npp_prev))
         eb_out = {k: [] for k in ('net_short', 'net_long', 'net_rad',
                                   'latent', 'sensible', 'grnd_flux',
@@ -2137,6 +2143,18 @@ def simulate(batch, atm, p, soil_params,
         # at :1087, so the water table the pools see is the one the column
         # holds on entry to the step -- which is `moist` here, before this
         # step's infiltration.
+        # vic_run.c:274-277, at the top of the call and so before this step's
+        # litterfall reads AnnualNPPPrev and before its NPP is added: on a
+        # step dated 1 January the running total becomes last year's and
+        # restarts from zero. vic_run is called once per model step with that
+        # step's date (vic_image_run.c:49, vic_classic.c:236), so with N steps
+        # a day this runs N times on 1 January and AnnualNPPPrev, after the
+        # last of them, holds the production of the step before the last one
+        # and not the year's.
+        if ydays[t] == 1:
+            carbon_state['annual_npp_prev'] = carbon_state['annual_npp']
+            carbon_state['annual_npp'] = torch.zeros_like(
+                carbon_state['annual_npp'])
         zl = column.compute_zwt_lumped(
             moist.reshape(-1, column.NLAYER),
             soil_params_t, curve=(zwt_curves or {}).get('lumped')
@@ -2146,13 +2164,6 @@ def simulate(batch, atm, p, soil_params,
                                per_second=carbon_resp_per_second)
         for _k, _v in sc.items():
             carbon_out.setdefault(_k, []).append((_v * mosaic.cv).sum(1))
-        # vic_run.c:301-306 -- on the first day of each year the running
-        # total becomes last year's, which feeds the litter for the next
-        # twelve months.
-        if t + 1 < len(batch.dates) and ydays[t + 1] == 1 and ydays[t] != 1:
-            carbon_state['annual_npp_prev'] = carbon_state['annual_npp']
-            carbon_state['annual_npp'] = torch.zeros_like(
-                carbon_state['annual_npp'])
 
     melting = torch.zeros(_snow_shape, dtype=torch.bool, device=device)
 
@@ -2437,16 +2448,6 @@ def simulate(batch, atm, p, soil_params,
             wb_t0, wb_t1 = _r['wb_t']['t0'], _r['wb_t']['t1']
         carbon_state = _r['carbon']
         _prev_rows = _r['report']
-        # vic_run.c:301-306 turns the year over after the last step of 31
-        # December (the check in _carbon_here looks one date ahead). A run
-        # that ended there cannot see the next date, so a run that starts
-        # on 1 January does it before its first step, as the single run
-        # did between the two.
-        if (carbon_state is not None and ydays[0] == 1
-                and _r['last_yday'] != 1):
-            carbon_state['annual_npp_prev'] = carbon_state['annual_npp']
-            carbon_state['annual_npp'] = torch.zeros_like(
-                carbon_state['annual_npp'])
     if soil_ice is None and initial_state is None and use_eb \
             and not quick_flux and frozen_soil:
         # generate_default_state.c:174-196: with QUICK_FLUX FALSE the

@@ -158,8 +158,9 @@ def _wg_cold(steps_per_day_days=10, first_day=20, **load):
 
 def test_every_option_splits_bit_for_bit_across_new_year():
     """SPATIAL_SNOW, FROZEN_SOIL, BLOWING, CARBON and a covered overstory,
-    cut exactly at 1 January (vic_run.c:301-306 rolls the annual NPP over
-    between the two runs) and again mid-melt: 93 outputs, all equal."""
+    cut exactly at 1 January (vic_run.c:274-277 rolls the annual NPP over at
+    the first step of the second run) and again mid-melt: 93 outputs, all
+    equal."""
     kw, extra = _synthetic(dtm.datetime(2007, 12, 28))
     _, st = _split_equals_single(kw, [32, 50], full_energy=True, **extra)
     for k in ('spatial_snow', 'soil_ice', 'carbon', 'canopy',
