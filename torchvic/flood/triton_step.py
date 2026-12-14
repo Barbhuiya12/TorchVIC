@@ -280,7 +280,8 @@ def k_update(h_ptr, src_ptr, Qx_ptr, Qy_ptr, w_ptr, qx_ptr, qy_ptr,
 @triton.jit
 def k_clock(bw_ptr, be_ptr, bn_ptr, bs_ptr, hm_ptr, acc_ptr, dt_ptr, t_ptr,
             T_ptr, RP_ptr, par_ptr, eacc_ptr, ny, nx,
-            F64: tl.constexpr, EDGE: tl.constexpr, BLOCK: tl.constexpr):
+            F64: tl.constexpr, EDGE: tl.constexpr, BLOCK: tl.constexpr,
+            CLIP: tl.constexpr = True):
     dx = tl.load(par_ptr + 0)
     g = tl.load(par_ptr + 1)
     th = tl.load(par_ptr + 2)
@@ -338,7 +339,11 @@ def k_clock(bw_ptr, be_ptr, bn_ptr, bs_ptr, hm_ptr, acc_ptr, dt_ptr, t_ptr,
     loc = cfl * dx / tl.sqrt(g * tl.maximum(hm, th))
     d = tl.where(hm > th, tl.minimum(loc, max_dt), max_dt)
     rem = tl.load(T_ptr) - t
-    dn = tl.where(rem > 0, tl.minimum(d, rem), 0.0)
+    if CLIP:
+        dn = tl.where(rem > 0, tl.minimum(d, rem), 0.0)
+    else:
+        # LISFLOOD-FP's `while t < T`: the last step is taken whole
+        dn = tl.where(rem > 0, d, 0.0)
     tl.store(dt_ptr, dn)
     on = dn > 0
     tl.store(acc_ptr + 5, tl.where(on, tl.minimum(tl.load(acc_ptr + 5), dn),
@@ -940,7 +945,8 @@ def k_update2(h_ptr, ho_ptr, src_ptr, Qx_ptr, Qy_ptr, qx_ptr, qy_ptr,
               wf_ptr=None, LB: tl.constexpr = 1,
               WFLAG: tl.constexpr = False, PMS: tl.constexpr = False,
               fx_ptr=None, fy_ptr=None, QF: tl.constexpr = False,
-              r0=0, r1=0, ROWS: tl.constexpr = False):
+              r0=0, r1=0, ROWS: tl.constexpr = False,
+              CLIP: tl.constexpr = True):
     """k_update on row segments. WLOAD: the donor factors come from
     k_limiter (w_ptr) and the depth is updated in place (ho_ptr = h_ptr).
     Otherwise k_limiter is fused: the factors of the cell and its four
@@ -1171,7 +1177,7 @@ def k_update2(h_ptr, ho_ptr, src_ptr, Qx_ptr, Qy_ptr, qx_ptr, qy_ptr,
                         dt_ptr, t_ptr, T_ptr, RP_ptr, par_ptr, eacc_ptr, ny,
                         nx, h_ptr.dtype.element_ty == tl.float64, False,
                         1024, NPM, fcnt_ptr, CNT, FMA, tl.num_programs(0),
-                        PMS)
+                        PMS, CLIP)
             tl.store(arr_ptr, 0)
 
 
@@ -1185,7 +1191,8 @@ def _clock_body(bw_ptr, be_ptr, bn_ptr, bs_ptr, pm_ptr, acc_ptr, dt_ptr,
                 t_ptr, T_ptr, RP_ptr, par_ptr, eacc_ptr, ny, nx,
                 F64: tl.constexpr, EDGE: tl.constexpr, BLOCK: tl.constexpr,
                 NPM: tl.constexpr, cnt_ptr, CNT: tl.constexpr,
-                FMA: tl.constexpr, npm=0, PMS: tl.constexpr = False):
+                FMA: tl.constexpr, npm=0, PMS: tl.constexpr = False,
+                CLIP: tl.constexpr = True):
     """k_clock2's work (loads through L2: k_update2's last program runs it
     on values the other programs wrote in the same launch). FMA: the two
     ledger sums a + R dt and a + P dt as Triton contracts them (fma) or
@@ -1257,7 +1264,11 @@ def _clock_body(bw_ptr, be_ptr, bn_ptr, bs_ptr, pm_ptr, acc_ptr, dt_ptr,
     loc = cfl * dx / tl.sqrt(g * tl.maximum(hm, th))
     d = tl.where(hm > th, tl.minimum(loc, max_dt), max_dt)
     rem = Tend - t
-    dn = tl.where(rem > 0, tl.minimum(d, rem), 0.0)
+    if CLIP:
+        dn = tl.where(rem > 0, tl.minimum(d, rem), 0.0)
+    else:
+        # LISFLOOD-FP's `while t < T`: the last step is taken whole
+        dn = tl.where(rem > 0, d, 0.0)
     tl.store(dt_ptr, dn)
     on = dn > 0
     tl.store(acc_ptr + 5, tl.where(on, tl.minimum(a5, dn), a5))
@@ -1270,12 +1281,13 @@ def k_clock2(bw_ptr, be_ptr, bn_ptr, bs_ptr, pm_ptr, npm, acc_ptr, dt_ptr,
              t_ptr, T_ptr, RP_ptr, par_ptr, eacc_ptr, ny, nx,
              F64: tl.constexpr, EDGE: tl.constexpr, BLOCK: tl.constexpr,
              NPM: tl.constexpr, cnt_ptr=None, CNT: tl.constexpr = False,
-             FMA: tl.constexpr = False, PMS: tl.constexpr = False):
+             FMA: tl.constexpr = False, PMS: tl.constexpr = False,
+             CLIP: tl.constexpr = True):
     """k_clock with the maximum depth from the NPM slots k_update2 wrote
     (max is exact in any order); the edge sums are k_clock's."""
     _clock_body(bw_ptr, be_ptr, bn_ptr, bs_ptr, pm_ptr, acc_ptr, dt_ptr,
                 t_ptr, T_ptr, RP_ptr, par_ptr, eacc_ptr, ny, nx, F64, EDGE,
-                BLOCK, NPM, cnt_ptr, CNT, FMA, npm, PMS)
+                BLOCK, NPM, cnt_ptr, CNT, FMA, npm, PMS, CLIP)
 
 
 # ---------------------------------------------------------------------------
@@ -1636,6 +1648,16 @@ def k_update_mx(h_ptr, hl_ptr, ho_ptr, hlo_ptr, shi_ptr, slo_ptr, Qx_ptr,
                   sem='relaxed')
 
 
+def first_step(d, rem, clip):
+    """The first step of an interval from the CFL step d and the time left
+    rem: ends exactly at the interval end (clip) or is taken whole while any
+    time is left (LISFLOOD-FP's `while t < T`, the same rule as the clock
+    kernels' CLIP flag)."""
+    if clip:
+        return torch.minimum(d, rem)
+    return torch.where(rem > 0, d, torch.zeros_like(d))
+
+
 def _fma():
     """Triton's own default for FMA contraction (TRITON_DEFAULT_FP_FUSION;
     torchvic.core.fusion sets 0 at import). Every flood launch passes it as
@@ -1830,7 +1852,7 @@ class TritonStepper(object):
                         torch.full_like(hm, e.max_dt))
         if e.dtype == torch.float32:
             d = d.to(torch.float32).to(torch.float64)
-        self.dt.copy_(torch.minimum(d, e.T - e.t_rel).reshape(1))
+        self.dt.copy_(first_step(d, e.T - e.t_rel, e.clip_end).reshape(1))
         e.acc[_CFLMIN] = torch.minimum(e.acc[_CFLMIN], d)
         e.acc[_DTMIN] = torch.minimum(e.acc[_DTMIN], self.dt[0])
         e.acc[_DTMAX] = torch.maximum(e.acc[_DTMAX], self.dt[0])
@@ -1944,8 +1966,8 @@ class TritonStepper(object):
         k_clock[(1,)](self.b['W'], self.b['E'], self.b['N'], self.b['S'],
                       self.hm, e.acc, self.dt, e.t_rel, e.T, self.RP, self.par,
                       e.eacc, ny, nx, F64=e.dtype == torch.float64,
-                      EDGE=e.track_edges, BLOCK=1024, num_warps=4,
-            enable_fp_fusion=_fma())
+                      EDGE=e.track_edges, BLOCK=1024, CLIP=e.clip_end,
+                      num_warps=4, enable_fp_fusion=_fma())
 
     def _step_fused(self):
         e = self.e
@@ -1990,7 +2012,7 @@ class TritonStepper(object):
                        EDGE=False, BLOCK=1024, NPM=self.NPM,
                        cnt_ptr=self.fcnt if self.compact else self.pm,
                        CNT=self.compact, FMA=_fma(), PMS=self.pms,
-                       num_warps=4,
+                       CLIP=e.clip_end, num_warps=4,
             enable_fp_fusion=_fma())
         if self.wfuse:
             self.flip ^= 1
@@ -2009,7 +2031,7 @@ class TritonStepper(object):
             fc = dict(t_ptr=e.t_rel, T_ptr=e.T, RP_ptr=self.RP,
                       arr_ptr=self.arr,
                       fcnt_ptr=self.fcnt if self.compact else self.pm,
-                      CNT=self.compact, FCLOCK=True)
+                      CNT=self.compact, FCLOCK=True, CLIP=e.clip_end)
         if self.quiet:
             din, dout = self.dry[self.qflip], self.dry[1 - self.qflip]
             qa = dict(dry_ptr=din, qst_ptr=self.qst, uncb=self.uncb,
