@@ -218,3 +218,27 @@ def test_gpu_step_time():
     ms = (time.perf_counter() - t) / 50 * 1e3
     print(f'wateruse step {ms:.3f} ms for {N} cells')
     assert ms < 2.0
+
+
+def test_router_with_unused_last_site():
+    """Cells mapped to sites 0..2 of a four-site router: vectors follow the router."""
+    from test_reservoir import make
+    net, r = make([1, 2, 3, 4])
+    r.begin(torch.full((15,), 20.0, dtype=DT))
+    e = WaterUseEngine(torch.full((3,), 4e7, dtype=DT),
+                       site_of_cell=torch.tensor([0, 1, 2]), n_other=1,
+                       irrigation=False, cons_frac=torch.full((3, 1), 0.5, dtype=DT))
+    o = e.step(demand_other=torch.full((3, 1), 1e4, dtype=DT), router=r)
+    assert float(o['withdrawn'].sum()) > 0
+    assert float(e.balance().abs().max()) < 1e-6
+
+
+def test_site_beyond_router_is_refused():
+    from test_reservoir import make
+    net, r = make([1, 2])
+    r.begin(torch.full((15,), 20.0, dtype=DT))
+    e = WaterUseEngine(torch.full((3,), 4e7, dtype=DT),
+                       site_of_cell=torch.tensor([0, 1, 2]), n_other=1,
+                       irrigation=False)
+    with pytest.raises(ValueError, match="router"):
+        e.step(demand_other=torch.full((3, 1), 1e4, dtype=DT), router=r)
