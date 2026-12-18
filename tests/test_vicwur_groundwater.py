@@ -485,7 +485,7 @@ def test_l2_g11_monthly_against_mf6():
             np.abs(f).max() + 1)
     _cascade_check(case, win.gwrec, lambda d: case.cv[d])
     assert all(r['ok'] for r in m.ledger.balances)
-    with open(GW.LOG, 'a') as f:
+    with open(GW.LOG, 'a', encoding='utf-8') as f:
         f.write('%s test_l2_g11: 84 months, max |dh| %.2e m, flows/scale %s\n'
                 % (datetime.datetime.now().isoformat(timespec='seconds'),
                    w['head'], {k: '%.1e' % v for k, v in w.items()
@@ -525,7 +525,7 @@ def test_l2_g11c_coupled_loop():
     e = np.abs(wu[:, :, act] - W_[:, :, act])
     assert e.max() <= 1e-10 * (np.abs(W_).max() + 1), e.max()
     assert all(r['ok'] for r in m.ledger.balances)
-    with open(GW.LOG, 'a') as f_:
+    with open(GW.LOG, 'a', encoding='utf-8') as f_:
         f_.write('%s test_l2_g11c: %d months, max |dh| %.2e m, flows/scale '
                  '%s, forced inflow, cpr, cascade, %d days of routing and '
                  'water use within 1e-10\n' % (
@@ -587,7 +587,7 @@ def test_l2_g11c_fixed_daily_against_mf6(tmp_path):
     o = np.load(po)
     w = _mf_check(rec, o['head'], o, tol_h=1e-9, tol_q=1e-9)
     assert np.abs(wells).max() > 0
-    with open(GW.LOG, 'a') as f:
+    with open(GW.LOG, 'a', encoding='utf-8') as f:
         f.write('%s test_l2_g11c_fixed_daily: %d days, max |dh| %.2e m, '
                 'flows/scale %s\n' % (
                     datetime.datetime.now().isoformat(timespec='seconds'),
@@ -649,7 +649,7 @@ def test_l3_g11_vic_in_the_loop(tmp_path):
     # 1e-7 m3/d of MF6 on the C's
     w = _mf_check(rec, ref['head'][:len(rec)], ref, tol_q=1e-7)
     assert all(r['ok'] for r in m.ledger.balances)
-    with open(GW.LOG, 'a') as f:
+    with open(GW.LOG, 'a', encoding='utf-8') as f:
         f.write('%s test_l3_g11: VIC (GWM) in the loop, %d days of '
                 'OUT_GWRECHARGE on the view within 1e-12 mm, %d months, max '
                 '|dh| %.2e m\n' % (datetime.datetime.now().isoformat(

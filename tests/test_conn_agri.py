@@ -468,6 +468,12 @@ def test_crop_with_a_start_day_waits_then_matches():
     assert float(out['crop_active'][:5].abs().sum()) == 0
     assert float(out['crop_active'][5].min()) == 1
     assert wx5['tmin'].shape[0] == 40
+    # the series of the days before start_day have the keys of the later
+    # ones: the joined series covers every day
+    for k in ('lai', 'tagp', 'twso', 'rd', 'tra', 'et0'):
+        assert out[k].shape[0] == 40, k
+    assert bool(torch.isnan(out['tagp'][:5]).all())
+    assert bool(torch.isfinite(out['tagp'][5:]).all())
 
 
 def test_crop_with_vic_matches_standalone_and_leaves_vic_alone(vic_only):
@@ -591,12 +597,12 @@ def test_lai_leaves_through_the_vegetation_history_path(tmp_path):
     base = c.mosaic.lai[:, 0, month]
     assert torch.allclose(got[0, 0], base)
     # and VIC reads it: a second pass with FORCING2 + LAI_SRC FROM_VEGHIST
-    gp = open(STEHE).read().splitlines()
+    gp = open(STEHE, encoding='utf-8').read().splitlines()
     gp = [ln for ln in gp if not ln.startswith(('LAI_SRC',))]
     gp += ['LAI_SRC FROM_VEGHIST', 'FORCING2 %s' % prefix,
            'FORCE_TYPE SKIP veg']
     p2 = str(tmp_path / 'global2.txt')
-    open(p2, 'w').write('\n'.join(gp) + '\n')
+    open(p2, 'w', encoding='utf-8').write('\n'.join(gp) + '\n')
     with torch.inference_mode():
         c2 = _case.load(p2, device='cpu', core='5.1.0',
                         log=lambda *a: None)

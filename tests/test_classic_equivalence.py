@@ -185,7 +185,7 @@ def test_a_soil_cell_outside_the_image_mask_is_reported(classic, image,
     # extra classic cell must be named as dropped, and no image cell.
     src = classic['opts'].soil_file
     extra = tmp_path / 'soil_extra.txt'
-    with open(src) as f, open(extra, 'w') as g:
+    with open(src, encoding='utf-8') as f, open(extra, 'w', encoding='utf-8') as g:
         lines = f.read().splitlines()
         g.write('\n'.join(lines) + '\n')
         toks = lines[0].split()
@@ -198,7 +198,7 @@ def test_a_soil_cell_outside_the_image_mask_is_reported(classic, image,
     assert int(dom.gridcell[dc[0]]) == 99999
     # And the other way: a soil file missing a cell the image runs.
     fewer = tmp_path / 'soil_fewer.txt'
-    with open(src) as f, open(fewer, 'w') as g:
+    with open(src, encoding='utf-8') as f, open(fewer, 'w', encoding='utf-8') as g:
         g.write('\n'.join(f.read().splitlines()[1:]) + '\n')
     dom2 = ClassicDomain(str(fewer), classic['opts'])
     ic, ii, dc, di = match_cells(dom2, image['dom'])
@@ -210,7 +210,7 @@ def test_a_soil_cell_outside_the_image_mask_is_reported(classic, image,
 def test_a_run_cell_zero_row_is_read_and_not_run(classic, tmp_path):
     src = classic['opts'].soil_file
     off = tmp_path / 'soil_off.txt'
-    with open(src) as f, open(off, 'w') as g:
+    with open(src, encoding='utf-8') as f, open(off, 'w', encoding='utf-8') as g:
         lines = f.read().splitlines()
         lines[3] = '0' + lines[3][1:]
         g.write('\n'.join(lines) + '\n')
@@ -328,7 +328,7 @@ def test_soil_column_order_follows_the_options(classic, tmp_path):
 
     def variant(**kw):
         g = tmp_path / ('global_%s.txt' % '_'.join(kw))
-        text = open(CLASSIC_GLOBAL).read()
+        text = open(CLASSIC_GLOBAL, encoding='utf-8').read()
         for k, v in kw.items():
             if '%s  FALSE' % k in text:
                 text = text.replace('%s  FALSE' % k, '%s  %s' % (k, v))
@@ -342,7 +342,7 @@ def test_soil_column_order_follows_the_options(classic, tmp_path):
     o = variant(JULY_TAVG_SUPPLIED='TRUE')
     assert soil_columns(o)[-1] == ('July_Tavg', 1)
     table = read_soil_file(o.soil_file, o)
-    last = np.array([float(l.split()[-1]) for l in open(o.soil_file)
+    last = np.array([float(l.split()[-1]) for l in open(o.soil_file, encoding='utf-8')
                      if l.strip()])
     np.testing.assert_array_equal(table['July_Tavg'], last)
     o2 = variant(JULY_TAVG_SUPPLIED='TRUE', SPATIAL_FROST='TRUE')
@@ -353,7 +353,7 @@ def test_soil_column_order_follows_the_options(classic, tmp_path):
 
 def test_options_the_reader_will_not_read_are_refused_by_name(tmp_path):
     g = tmp_path / 'global_refused.txt'
-    text = open(CLASSIC_GLOBAL).read()
+    text = open(CLASSIC_GLOBAL, encoding='utf-8').read()
     text = text.replace('FORCE_FORMAT         ASCII', 'FORCE_FORMAT BINARY')
     text = text.replace('ORGANIC_FRACT       FALSE', 'ORGANIC_FRACT TRUE')
     # BASEFLOW NIJSSEN2001 is not among them: the d1..d4 the soil file
@@ -371,7 +371,7 @@ def test_options_the_reader_will_not_read_are_refused_by_name(tmp_path):
         assert h in str(e.value)
     # A ROOT_ZONES-less file is VIC's own stop (get_global_param.c:1037).
     g2 = tmp_path / 'global_noroot.txt'
-    g2.write_text(open(CLASSIC_GLOBAL).read().replace('ROOT_ZONES          3',
+    g2.write_text(open(CLASSIC_GLOBAL, encoding='utf-8').read().replace('ROOT_ZONES          3',
                                                       ''))
     with sample_env(), pytest.raises(ValueError, match='ROOT_ZONES'):
         ClassicOptions(GlobalParam(str(g2)))
@@ -380,7 +380,7 @@ def test_options_the_reader_will_not_read_are_refused_by_name(tmp_path):
 def test_missing_resid_moist_takes_vics_default(classic, tmp_path):
     src = classic['opts'].soil_file
     p = tmp_path / 'soil_missing.txt'
-    with open(src) as f, open(p, 'w') as g:
+    with open(src, encoding='utf-8') as f, open(p, 'w', encoding='utf-8') as g:
         lines = f.read().splitlines()
         t = lines[0].split()
         t[50] = '%g' % MISSING                    # resid_moist, layer 1

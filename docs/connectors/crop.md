@@ -122,6 +122,8 @@ Weather comes from the VIC case's forcing (daily minimum and maximum air tempera
 
 The crop parameters are one WOFOST 7.2 parameter set, given as `params_file` (a JSON or YAML file of parameter names and values, relative to the configuration file) or as `params`. A variety of the WOFOST crop parameter repository is read with `torchvic.crop.load_wofost_crop_yaml(path, variety)` and passed as `params`.
 
+A sowing-start cell with `TSUMEM` <= 0 is refused with an error that names the parameter (such a set must start at emergence); an active photoperiod or vernalisation module must be given its parameters (`DLO`, `DLC`, `VERNSAT`, `VERNBASE`, `VERNDVS`, `VERNRTB`), which are no longer invented.
+
 As in PCSE, a parameter set whose partitioning tables do not conserve dry matter is refused. Two checks apply, both as in PCSE.
 
 * The initial pools must add up to `TDWI`: `TDWI - TAGP - TWRT` beyond 1e-4 kg/ha is a `PartitioningError` (in single precision the tolerance is not below 16 machine epsilons of `TDWI`, the rounding of the three products).

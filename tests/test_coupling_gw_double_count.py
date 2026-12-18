@@ -64,4 +64,4 @@ def test_no_shipped_configuration_counts_the_baseflow_twice():
         double_count_problems)
     here = os.path.dirname(os.path.abspath(__file__))
     for f in sorted(glob.glob(os.path.join(here, '..', 'configs', '*.yaml'))):
-        assert double_count_problems(yaml.safe_load(open(f))) == [], f
+        assert double_count_problems(yaml.safe_load(open(f, encoding='utf-8'))) == [], f

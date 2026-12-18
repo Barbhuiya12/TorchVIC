@@ -16,7 +16,7 @@ from torchvic.coupling.ledger import Ledger                  # noqa: E402
 
 
 def _read(path):
-    with open(path, newline='') as fh:
+    with open(path, newline='', encoding='utf-8') as fh:
         return list(csv.DictReader(fh))
 
 
@@ -59,7 +59,7 @@ def test_module_csv_with_and_without_per_cell_has_no_cell_column(
         led.balances.append(row)
     assert isinstance(led.balances[names.index('cells')]['cell'], dict)
     path = led.write_csv(str(tmp_path / 'ledger.csv'))
-    with open(path) as fh:
+    with open(path, encoding='utf-8') as fh:
         text = fh.read()
     header = text.splitlines()[0].split(',')
     assert 'cell' not in header and '{' not in text
@@ -79,7 +79,7 @@ def test_container_value_never_becomes_a_column(tmp_path):
     rows = [dict(a=1, k=None, z=7), dict(a=2, k={'x': 1}, z=8),
             dict(a=3, k=[1, 2], z=9)]
     path = Ledger._write_rows(str(tmp_path / 'r.csv'), rows, ['a'])
-    with open(path) as fh:
+    with open(path, encoding='utf-8') as fh:
         text = fh.read()
     assert text.splitlines()[0] == 'a,z' and '{' not in text
     assert '[' not in text
@@ -98,7 +98,7 @@ def test_mixed_coupled_run_writes_a_clean_ledger(tmp_path):
             for r in m.ledger.balances} == dict(src=False, groundwater=False,
                                                 sink=True)
     path = m.ledger.write_csv(str(tmp_path / 'ledger.csv'))
-    with open(path) as fh:
+    with open(path, encoding='utf-8') as fh:
         text = fh.read()
     header = text.splitlines()[0].split(',')
     assert 'cell' not in header and '{' not in text
@@ -169,14 +169,14 @@ def test_rerun_without_transfers_leaves_no_file_of_the_earlier_run(tmp_path):
     # no row of the earlier run is left: the files hold their header only
     assert _read(tmp_path / 'coupled.csv') == []
     assert _read(tmp_path / 'transfers.csv') == []
-    with open(tmp_path / 'coupled.csv') as fh:
+    with open(tmp_path / 'coupled.csv', encoding='utf-8') as fh:
         head = fh.read().splitlines()
     assert head == [','.join(['t0', 't1', 'residual', 'tolerance', 'ok', 'P',
                               'ET', 'dS', 'Q_boundary', 'I_boundary',
                               'E_boundary', 'closure', 'duplicate',
                               'internal_group', 'internal_sent',
                               'internal_delivered', 'dS_buffers'])]
-    with open(tmp_path / 'transfers.csv') as fh:
+    with open(tmp_path / 'transfers.csv', encoding='utf-8') as fh:
         head = fh.read().splitlines()
     assert head == ['source,destination,quantity,leg,amount,units,location,'
                     't0,t1,internal']
@@ -191,7 +191,7 @@ def test_empty_writers_hold_the_header_only(tmp_path):
     c = led.write_coupled_csv(str(tmp_path / 'c.csv'))
     t = led.write_transfers_csv(str(tmp_path / 't.csv'))
     for path, first in ((c, 't0'), (t, 'source')):
-        with open(path) as fh:
+        with open(path, encoding='utf-8') as fh:
             lines = fh.read().splitlines()
         assert len(lines) == 1 and lines[0].split(',')[0] == first
 

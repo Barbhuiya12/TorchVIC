@@ -72,7 +72,7 @@ _RULES = {'hanasaki': RULE_HANASAKI, 'target': RULE_TARGET,
 def _dams_from_csv(path):
     import csv
     out = []
-    for row in csv.DictReader(open(path)):
+    for row in csv.DictReader(open(path, encoding='utf-8')):
         d = {}
         for k, v in row.items():
             if v is None or v == '':

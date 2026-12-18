@@ -79,7 +79,7 @@ def _exact_drivers(inp, runs):
     if not f:
         return inp
     rec = {}
-    for line in open(f[0]):
+    for line in open(f[0], encoding='utf-8'):
         a = line.split()
         if a[0] == "W":
             rec[(int(a[1]), int(a[2]))] = [float.fromhex(x) for x in a[4:10]]
@@ -115,7 +115,7 @@ def compare(case, nitrogen, device="cpu", out=None, inp=None):
     if out is None:
         inp, out = run(case, nitrogen, device)
     f = glob.glob(f"{runs_dir(case, nitrogen)}/Liu_Linux_{CASE}_*/VIC_output/vic_crop_daily*")[0]
-    rows = list(csv.reader(open(f)))
+    rows = list(csv.reader(open(f, encoding='utf-8')))
     H = {h: i for i, h in enumerate(rows[0])}
     rows = rows[1:]
     nd = inp["nd"]

@@ -298,7 +298,7 @@ def main():
     print('RESULT: %s' % ('PASS' if ok else 'FAIL'))
 
     if args.json:
-        with open(args.json, 'w') as fh:
+        with open(args.json, 'w', encoding='utf-8') as fh:
             json.dump({'torch': torch.__version__, 'device': str(device),
                        'agreement': [
                            {'function': n, 'values': v, 'max_abs': a,

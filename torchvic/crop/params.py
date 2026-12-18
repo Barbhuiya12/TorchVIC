@@ -129,7 +129,7 @@ def load_wofost_crop_yaml(path, variety):
     """Read one variety from a WOFOST crop-parameter yaml file as a flat dict
     (what PCSE's YAMLCropDataProvider hands to the model). Needs PyYAML."""
     import yaml
-    with open(path) as fh:
+    with open(path, encoding='utf-8') as fh:
         doc = yaml.safe_load(fh)
     var = doc['CropParameters']['Varieties'][variety]
     return {k: v[0] for k, v in var.items() if k != 'Metadata'}

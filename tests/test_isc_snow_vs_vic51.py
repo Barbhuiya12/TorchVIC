@@ -83,7 +83,7 @@ def _case(tmp):
         d = os.path.join(tmp, who)
         os.makedirs(d)
         g = os.path.join(d, 'global.txt')
-        open(g, 'w').write(text.replace('@OUT@', d))
+        open(g, 'w', encoding='utf-8').write(text.replace('@OUT@', d))
         out[who] = (g, d)
     return out
 

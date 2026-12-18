@@ -223,7 +223,7 @@ def _bands_in_file(path):
     """The band count a classic snow band file holds: each line is the cell
     number followed by N area fractions, N mean elevations and N
     precipitation fractions, so 1 + 3 N columns."""
-    with open(path) as f:
+    with open(path, encoding='utf-8') as f:
         for line in f:
             w = line.split('#')[0].split()
             if w:
@@ -283,7 +283,7 @@ def classic_options(soil=None, vegparam=None, veglib=None, snowband=None,
                 lines.append('%s %s' % (key, opts[k]))
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, 'global.classic.txt')
-            with open(p, 'w') as f:
+            with open(p, 'w', encoding='utf-8') as f:
                 f.write('\n'.join(lines) + '\n')
             o = ClassicOptions(GlobalParam(p))
     if soil is not None:

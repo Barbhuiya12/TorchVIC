@@ -2771,7 +2771,7 @@ def read_lakeparam(path, gridcel, cv, cell_area, lake_profile,
     """
     device = torch.empty(0).device if device is None else device
     tokens = []
-    with open(path) as fh:
+    with open(path, encoding='utf-8') as fh:
         for line in fh:
             tokens.append(line.split())
     i = 0

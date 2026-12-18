@@ -68,7 +68,7 @@ def read_dump(path):
     """Returns (header by tile, records): records[(year, doy, tile)][tag] = dict (Q: list)."""
     head = {}
     rec = defaultdict(dict)
-    for line in open(path):
+    for line in open(path, encoding='utf-8'):
         if line.startswith("Q "):
             q = line.split('"')
             a = q[0].split()

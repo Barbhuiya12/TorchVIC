@@ -43,7 +43,7 @@ def _global(tmp, state):
                      'STATEMONTH 1', 'STATEDAY 6', 'STATESEC 0',
                      'WIND_H 10'])
     g = os.path.join(str(tmp), 'global.txt')
-    open(g, 'w').write(txt)
+    open(g, 'w', encoding='utf-8').write(txt)
     return g
 
 
@@ -139,11 +139,11 @@ def test_quiet_sharded_run_still_says_that_no_history_is_written(tmp_path,
                                                                  capsys):
     """RESULT_DIR names a variable that is not set: the run goes on without
     history and, under --quiet, says so on stderr (it is not progress)."""
-    keep = [ln for ln in open(_global(tmp_path, 'unused')).read().splitlines()
+    keep = [ln for ln in open(_global(tmp_path, 'unused'), encoding='utf-8').read().splitlines()
             if ln.split()[:1] not in (['RESULT_DIR'], ['STATENAME'])
             and not ln.startswith('STATE')]
     g = os.path.join(str(tmp_path), 'unset_result_dir.txt')
-    with open(g, 'w') as fh:
+    with open(g, 'w', encoding='utf-8') as fh:
         fh.write('\n'.join(keep + ['RESULT_DIR ${UNSET_RESULTS_VAR}/out'])
                  + '\n')
     capsys.readouterr()

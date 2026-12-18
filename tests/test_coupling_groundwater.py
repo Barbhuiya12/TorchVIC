@@ -517,7 +517,7 @@ def test_yaml_validates_and_names_the_baseflow_once():
     cfgp = os.path.join(_paths.REPO, 'configs', 'vic_groundwater.yaml')
     if os.path.exists(_paths.SAMPLE_DATA):
         os.environ.setdefault('TORCHVIC_SAMPLE_DATA', _paths.SAMPLE_DATA)
-    raw = yaml.safe_load(open(cfgp))
+    raw = yaml.safe_load(open(cfgp, encoding='utf-8'))
     assert ownership_problems(raw) == []
     problems = validate_config(cfgp)
     assert not [p for p in problems if 'groundwater' in p], problems

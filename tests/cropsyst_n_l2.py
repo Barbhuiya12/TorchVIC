@@ -51,7 +51,7 @@ COLS = ("GAI", "Biomass_kg_m2", "Root_depth_mm", "Green_Canopy_Cover", "Yield_kg
 def _ini(path):
     secs = defaultdict(list)
     cur = None
-    for line in open(path, errors="replace"):
+    for line in open(path, errors="replace", encoding='utf-8'):
         line = line.rstrip("\n")
         m = re.match(r"^\[([^\]]+)\]", line.strip())
         if m:
@@ -109,7 +109,7 @@ def _where_tree(mask, a, b):
 def run_case(case, trace=None):
     """Replay a case; returns dict column -> list of (day, tile, ref, got) and N diagnostics."""
     f = glob.glob(f"{SIM}/Scenarios/Liu_Linux_{case}_*/VIC_output/vic_crop_daily*")[0]
-    rows = list(csv.reader(open(f)))
+    rows = list(csv.reader(open(f, encoding='utf-8')))
     H = {h: i for i, h in enumerate(rows[0])}
     data = defaultdict(list)
     for r in rows[1:]:
@@ -131,7 +131,7 @@ def run_case(case, trace=None):
     # dumps
     dpath = dump_path(N_RUNS, case)
     i6 = {}
-    for line in open(os.path.join(os.path.dirname(dpath), "i6_dump.txt")):
+    for line in open(os.path.join(os.path.dirname(dpath), "i6_dump.txt"), encoding='utf-8'):
         a = line.split()
         i6[(int(a[0]), int(a[1]), a[2])] = [float.fromhex(x) for x in a[3:]]
     head, rec = read_dump(dpath)
@@ -139,7 +139,7 @@ def run_case(case, trace=None):
     lay = sn.SoilLayers(*[tens([head[int(t)][k] for t in tiles]) for k in
                           ("thickness", "bulk_density", "sat", "fc", "pwp", "ph_function")])
     thickT = lay.thickness
-    soil = open(glob.glob(f"{SIM}/Database/Soil/soil_param_id_{case}_*")[0]).read().split()
+    soil = open(glob.glob(f"{SIM}/Database/Soil/soil_param_id_{case}_*")[0], encoding='utf-8').read().split()
     sx = _saxton([float(x) for x in soil[114:131]], [float(x) for x in soil[273:290]], None)
     ae, bb = sx["ae"].expand(Tn, L), sx["b"].expand(Tn, L)
     real_wilt = torch.zeros(Tn, L, dtype=torch.float64)

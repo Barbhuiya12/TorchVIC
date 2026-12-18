@@ -259,13 +259,13 @@ def test_snow_density_reaches_simulate(tmp_path):
 
 def test_docs_options_table_is_the_codes():
     path = os.path.join(_paths.REPO, 'docs', 'OPTIONS.md')
-    assert open(path).read() == O.markdown(), (
+    assert open(path, encoding='utf-8').read() == O.markdown(), (
         'docs/OPTIONS.md is stale: python -m torchvic.io.options > '
         'docs/OPTIONS.md')
 
 
 def test_readme_options_summary_is_the_codes():
-    text = open(os.path.join(_paths.REPO, 'README.md')).read()
+    text = open(os.path.join(_paths.REPO, 'README.md'), encoding='utf-8').read()
     if O.README_BEGIN not in text:
         # the short README links to docs/OPTIONS.md, which the test above
         # checks against the code

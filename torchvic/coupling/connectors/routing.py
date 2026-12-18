@@ -204,7 +204,7 @@ class RoutingConnector(Connector):
                 import csv
                 cl, cc = lat[cells[:, 0]], lon[cells[:, 1]]
                 gl = []
-                for row in csv.DictReader(open(self.gauges_file)):
+                for row in csv.DictReader(open(self.gauges_file, encoding='utf-8')):
                     la, lo = float(row['lat']), float(row['lng'])
                     gl.append(int(np.argmin(
                         (cl - la) ** 2

@@ -153,7 +153,7 @@ def test_isc_31_day_smoke_has_no_high_findings(tmp_path):
         else None
     F = SA.check(S, led, area)
     SA.write(F, d)
-    known = json.load(open(os.path.join(TOOLS, 'known_issues.json')))['known']
+    known = json.load(open(os.path.join(TOOLS, 'known_issues.json'), encoding='utf-8'))['known']
     high = [f for f in F if f['severity'] == 'high'
             and '/'.join((f['module'], f['variable'], f['check']))
             not in known]

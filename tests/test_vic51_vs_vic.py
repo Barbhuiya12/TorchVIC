@@ -235,7 +235,7 @@ def _run_vic(tmp, subs, src=WG_FULL):
     res, logs = os.path.join(tmp, 'results'), os.path.join(tmp, 'logs')
     os.makedirs(res), os.makedirs(logs)
     lines = []
-    for ln in open(src).read().splitlines():
+    for ln in open(src, encoding='utf-8').read().splitlines():
         key = ln.split()[0] if ln.split() else ''
         if key in subs:
             ln = '%s %s' % (key, subs[key])
@@ -245,7 +245,7 @@ def _run_vic(tmp, subs, src=WG_FULL):
             ln = 'LOG_DIR %s/' % logs
         lines.append(ln)
     gf = os.path.join(tmp, 'global.txt')
-    open(gf, 'w').write('\n'.join(lines) + '\n')
+    open(gf, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     env = dict(os.environ, OMPI_MCA_btl_vader_single_copy_mechanism='none')
     r = subprocess.run([VIC51, '-g', gf], env=env, capture_output=True,
                        text=True, timeout=900)
@@ -300,7 +300,7 @@ def _leafless_params(tmp, month=1):
     `month` (0-based; February): VIC 5.1.0 runs that class as bare soil for
     the month, and deletes its canopy store at the start of it."""
     import xarray as xr
-    src = [ln.split()[1] for ln in open(WG_FULL)
+    src = [ln.split()[1] for ln in open(WG_FULL, encoding='utf-8')
            if ln.split() and ln.split()[0] == 'PARAMETERS'][0]
     d = xr.open_dataset(src).load()
     cv = np.nan_to_num(d['Cv'].values)
@@ -425,7 +425,7 @@ def _bare_params(tmp, count_it):
     """test_wb_vs_vic._bare_params: 30% of each cell's largest class moved
     to the last class (LAI 0), Nveg one short or counting it."""
     import xarray as xr
-    src = [ln.split()[1] for ln in open(WG_FULL)
+    src = [ln.split()[1] for ln in open(WG_FULL, encoding='utf-8')
            if ln.split() and ln.split()[0] == 'PARAMETERS'][0]
     d = xr.open_dataset(src).load()
     cv = d['Cv'].values.copy()
@@ -489,7 +489,7 @@ def _stehekin_global(tmp):
     res, logs = os.path.join(tmp, 'results'), os.path.join(tmp, 'logs')
     os.makedirs(res), os.makedirs(logs)
     lines = []
-    for ln in open(STEH_GLOBAL).read().splitlines():
+    for ln in open(STEH_GLOBAL, encoding='utf-8').read().splitlines():
         key = ln.split()[0] if ln.split() else ''
         ln = ln.replace('${VIC_SAMPLE_DATA}', sd)
         if key == 'SNOW_BAND':
@@ -505,7 +505,7 @@ def _stehekin_global(tmp):
               'OUT_SUB_CANOP', 'OUT_SNOW_CANOPY'):
         lines.append('OUTVAR %s' % v)
     gf = os.path.join(tmp, 'global.txt')
-    open(gf, 'w').write('\n'.join(lines) + '\n')
+    open(gf, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     return gf, res
 
 
@@ -572,12 +572,12 @@ def test_gradients_through_a_leafless_tile_are_finite(tmp_path):
     from torchvic import case
     pf, _ = _leafless_params(str(tmp_path), month=0)
     lines = []
-    for ln in open(WG_FULL).read().splitlines():
+    for ln in open(WG_FULL, encoding='utf-8').read().splitlines():
         if ln.split() and ln.split()[0] == 'PARAMETERS':
             ln = 'PARAMETERS %s' % pf
         lines.append(ln)
     gf = os.path.join(str(tmp_path), 'global.txt')
-    open(gf, 'w').write('\n'.join(lines) + '\n')
+    open(gf, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     c = case.load(gf, device=CPU, no_energy=True, steps=8 * 30)
     assert float(c.mosaic.fcanopy[:, :, 0].min()) == 0.0
     p = c.params()
@@ -608,7 +608,7 @@ def test_gradients_through_a_leafless_tile_energy_balance_are_finite(
     from torchvic import case
     pf, _ = _leafless_params(str(tmp_path), month=6)
     lines = []
-    for ln in open(WG_FULL).read().splitlines():
+    for ln in open(WG_FULL, encoding='utf-8').read().splitlines():
         key = ln.split()[0] if ln.split() else ''
         if key == 'PARAMETERS':
             ln = 'PARAMETERS %s' % pf
@@ -616,7 +616,7 @@ def test_gradients_through_a_leafless_tile_energy_balance_are_finite(
             ln = 'STARTMONTH 07'
         lines.append(ln)
     gf = os.path.join(str(tmp_path), 'global.txt')
-    open(gf, 'w').write('\n'.join(lines) + '\n')
+    open(gf, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     # the global file's STARTMONTH 07 starts the run (case.window)
     c = case.load(gf, device=CPU, steps=8 * 5)
     assert c.full_energy

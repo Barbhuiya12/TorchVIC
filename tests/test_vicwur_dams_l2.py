@@ -84,7 +84,7 @@ def read_dump(path):
 def read_constants(g):
     c = dict(DAM_ALPHA=0.85, DAM_BETA=0.6, DAM_GAMMA=5.0)
     if 'CONSTANTS' in g:
-        with open(g['CONSTANTS'][0][0]) as fh:
+        with open(g['CONSTANTS'][0][0], encoding='utf-8') as fh:
             for ln in fh:
                 p = ln.split()
                 if len(p) >= 2 and p[0] in c:

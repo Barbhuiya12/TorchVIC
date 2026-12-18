@@ -189,7 +189,7 @@ def main():
     return 0
 
     if args.json:
-        with open(args.json, 'w') as fh:
+        with open(args.json, 'w', encoding='utf-8') as fh:
             json.dump({'steps': n, 'rtol': RTOL, 'atol': ATOL,
                        'quantities': results, 'pass': bool(ok)}, fh, indent=2,
                       sort_keys=True)

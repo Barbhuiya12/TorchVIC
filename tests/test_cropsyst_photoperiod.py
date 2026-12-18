@@ -169,7 +169,7 @@ STOP, UNCONSTRAINED = 10.0, 16.0           # h: long-day crop; the short-day cro
 
 def _write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
+    with open(path, "w", encoding='utf-8') as f:
         f.write(text)
 
 

@@ -8,7 +8,7 @@
 | Source and issues | <https://github.com/Barbhuiya12/TorchVIC> |
 | License | [GPL-3.0-or-later](https://github.com/Barbhuiya12/TorchVIC/blob/main/LICENSE) |
 | Citation | [CITATION.cff](https://github.com/Barbhuiya12/TorchVIC/blob/main/CITATION.cff) (see also [Citing](#citing)) |
-| Release | 0.4.10 |
+| Release | 0.4.11 |
 
 TorchVIC is the Variable Infiltration Capacity (VIC) macroscale hydrologic
 model, release 5, re-implemented in PyTorch. It computes the physics of VIC
@@ -68,7 +68,7 @@ pip install torchvic
 pip install "torchvic[flood,progress,zarr]"    # optional extras: progress, zarr, flood, test
 ```
 
-**Source** (the developer route, and the route for release 0.4.10):
+**Source** (the developer route, and the route for release 0.4.11):
 
 ```bash
 git clone https://github.com/Barbhuiya12/TorchVIC.git && cd TorchVIC
@@ -125,7 +125,7 @@ performance.
 If you use TorchVIC, please cite the software (see `CITATION.cff`):
 
 > Barbhuiya, S. and Gupta, V.: TorchVIC: the VIC 5 land surface model in PyTorch, version
-> 0.4.10, GPL-3.0-or-later, <https://github.com/Barbhuiya12/TorchVIC>.
+> 0.4.11, GPL-3.0-or-later, <https://github.com/Barbhuiya12/TorchVIC>.
 
 A paper that describes the model and its evaluation is in preparation. Please
 also acknowledge VIC, as its developers ask: Liang et al. (1994) and Hamman et

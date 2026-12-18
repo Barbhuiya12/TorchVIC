@@ -176,14 +176,14 @@ def _codes_listed(text):
 
 
 def test_routing_guide_names_the_codes_as_the_reader_reads_them():
-    text = open(os.path.join(_paths.REPO, 'docs', 'guide', 'routing.md')).read()
+    text = open(os.path.join(_paths.REPO, 'docs', 'guide', 'routing.md'), encoding='utf-8').read()
     bullet = text[text.index('* a **D8 flow-direction grid**'):
                   text.index('* the **gauge cells**')]
     assert _codes_listed(bullet) == PROJECT_D8
 
 
 def test_routing_guide_names_the_esri_codes_as_esri_does():
-    text = open(os.path.join(_paths.REPO, 'docs', 'guide', 'routing.md')).read()
+    text = open(os.path.join(_paths.REPO, 'docs', 'guide', 'routing.md'), encoding='utf-8').read()
     start = text.index('## Flow directions from an ESRI raster')
     sec = text[start:text.index('```python', start)]
     esri = {code: _geographic_compass(0, 0, -dr, dc)      # north-up: row + 1 = south

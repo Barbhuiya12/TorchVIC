@@ -49,7 +49,7 @@ def test_every_shipped_configuration_names_only_options_its_connectors_read():
     import yaml
     here = os.path.dirname(os.path.abspath(__file__))
     for f in sorted(glob.glob(os.path.join(here, '..', 'configs', '*.yaml'))):
-        c = yaml.safe_load(open(f))
+        c = yaml.safe_load(open(f, encoding='utf-8'))
         for name, m in (c.get('modules') or {}).items():
             if not isinstance(m, dict) or not m.get('enabled', True):
                 continue

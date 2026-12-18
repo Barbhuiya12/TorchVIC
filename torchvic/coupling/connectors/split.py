@@ -35,7 +35,7 @@ def read_cells(cells, base_dir='.'):
     p = str(cells)
     if not os.path.isabs(p):
         p = os.path.join(base_dir, p)
-    return [int(r['cell']) for r in csv.DictReader(open(p))]
+    return [int(r['cell']) for r in csv.DictReader(open(p, encoding='utf-8'))]
 
 
 class SplitConnector(Connector):

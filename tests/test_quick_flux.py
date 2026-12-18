@@ -39,12 +39,12 @@ def test_quick_flux_false_matches_vic(tmp_path, monkeypatch):
     r = next(x for x in matrix.MATRIX if x['id'] == RID)
     d = run_matrix.prepare(r, days=3, root=str(tmp_path))
     rc, _ = run_matrix.run_vic(r, d)
-    assert rc == 0, open(os.path.join(d, 'vic.log')).read()[-2000:]
+    assert rc == 0, open(os.path.join(d, 'vic.log'), encoding='utf-8').read()[-2000:]
     # run_tv inherits this process's environment: point the subprocess at
     # this working tree, or it imports whatever torchvic is installed.
     monkeypatch.setenv('PYTHONPATH', _paths.REPO)
     rc, _ = run_matrix.run_tv(r, d, 'cpu', 4, 3)
-    assert rc == 0, open(os.path.join(d, 'tv.log')).read()[-2000:]
+    assert rc == 0, open(os.path.join(d, 'tv.log'), encoding='utf-8').read()[-2000:]
     res = compare.compare_dirs(os.path.join(d, 'vic'), os.path.join(d, 'tv'),
                                r, {})
     assert res['grade'] == 'pass', (

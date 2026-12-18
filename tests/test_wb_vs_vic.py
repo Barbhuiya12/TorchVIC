@@ -288,7 +288,7 @@ def _run_vic(tmp, subs):
     """VIC 5.0.1 on the Walnut Gulch global file with `subs` applied; returns
     its daily history (AGGFREQ NDAYS 1) as an xarray Dataset."""
     import xarray as xr
-    g = open(WG_FULL).read()
+    g = open(WG_FULL, encoding='utf-8').read()
     res, logs = os.path.join(tmp, 'results'), os.path.join(tmp, 'logs')
     os.makedirs(res), os.makedirs(logs)
     lines = []
@@ -302,7 +302,7 @@ def _run_vic(tmp, subs):
             ln = 'LOG_DIR %s/' % logs
         lines.append(ln)
     gf = os.path.join(tmp, 'global.txt')
-    open(gf, 'w').write('\n'.join(lines) + '\n')
+    open(gf, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     env = dict(os.environ, OMPI_MCA_btl_vader_single_copy_mechanism='none')
     r = subprocess.run([VIC_IMAGE, '-g', gf], env=env, capture_output=True,
                        text=True, timeout=600)
@@ -437,7 +437,7 @@ def _bare_params(tmp, count_it):
     largest class, which calc_root_fraction.c:163 then requires) and it runs
     as vegetation with FROM_DEFAULT's fcanopy, MIN_FCANOPY."""
     import xarray as xr
-    src = [ln.split()[1] for ln in open(WG_FULL)
+    src = [ln.split()[1] for ln in open(WG_FULL, encoding='utf-8')
            if ln.split() and ln.split()[0] == 'PARAMETERS'][0]
     d = xr.open_dataset(src).load()
     cv = d['Cv'].values.copy()
@@ -601,7 +601,7 @@ def _stehekin_global(tmp):
     res, logs = os.path.join(tmp, 'results'), os.path.join(tmp, 'logs')
     os.makedirs(res), os.makedirs(logs)
     lines = []
-    for ln in open(STEH_GLOBAL).read().splitlines():
+    for ln in open(STEH_GLOBAL, encoding='utf-8').read().splitlines():
         key = ln.split()[0] if ln.split() else ''
         ln = ln.replace('${VIC_SAMPLE_DATA}', sd)
         if key == 'SNOW_BAND':
@@ -621,7 +621,7 @@ def _stehekin_global(tmp):
               'OUT_SUB_CANOP', 'OUT_SNOW_CANOPY'):
         lines.append('OUTVAR %s' % v)
     gf = os.path.join(tmp, 'global.txt')
-    open(gf, 'w').write('\n'.join(lines) + '\n')
+    open(gf, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     return gf, res
 
 

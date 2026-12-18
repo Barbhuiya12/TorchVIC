@@ -70,7 +70,7 @@ def compare(case, nitrogen, device="cpu"):
     out, _ = tc._run(connector(inp, nitrogen), inp["nd"], device=device)
     nd = inp["nd"]
     f = glob.glob(f"{runs_dir(nitrogen)}/Liu_Linux_{case}_*/VIC_output/vic_crop_daily*")[0]
-    data = list(csv.reader(open(f)))
+    data = list(csv.reader(open(f, encoding='utf-8')))
     H = {h: i for i, h in enumerate(data[0])}
     by = defaultdict(list)
     for r in data[1:]:

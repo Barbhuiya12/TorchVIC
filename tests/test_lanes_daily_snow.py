@@ -31,11 +31,11 @@ NDAYS = 59
 def _case(tmp, device):
     from torchvic import case
     g, _ = forest._case(str(tmp))['tv']
-    text = open(g).read()
+    text = open(g, encoding='utf-8').read()
     for key in ('MODEL_STEPS_PER_DAY', 'RUNOFF_STEPS_PER_DAY'):
         text = text.replace('%s 8' % key, '%s 1' % key)
     text = text.replace('ENDMONTH 3\nENDDAY 31', 'ENDMONTH 2\nENDDAY 29')
-    open(g, 'w').write(text)
+    open(g, 'w', encoding='utf-8').write(text)
     return case.load(g, device=device, daily=True,
                      log=lambda *a: None)
 

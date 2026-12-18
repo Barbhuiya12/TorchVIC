@@ -402,7 +402,7 @@ class Ledger(object):
             for k in r:
                 if k not in keys and k not in nested:
                     keys.append(k)
-        with open(path, 'w', newline='') as fh:
+        with open(path, 'w', newline='', encoding='utf-8') as fh:
             w = csv.DictWriter(fh, fieldnames=keys, restval='',
                                extrasaction='ignore')
             w.writeheader()

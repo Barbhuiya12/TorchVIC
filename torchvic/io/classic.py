@@ -128,7 +128,7 @@ def _open_text(path, what):
     directory shipped is `parameters/`.
     """
     if os.path.exists(path):
-        return open(path)
+        return open(path, encoding='utf-8')
     import difflib
     d = os.path.dirname(path) or '.'
     near = []
@@ -164,7 +164,7 @@ def force_columns(global_path):
     section is refused by `ClassicOptions`.
     """
     cols, in_first = [], False
-    for line in open(global_path):
+    for line in open(global_path, encoding='utf-8'):
         line = line.split('#', 1)[0].strip()
         if not line:
             continue

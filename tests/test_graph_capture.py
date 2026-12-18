@@ -48,7 +48,7 @@ def _case(tmp, device, lines, days, veghist):
     from torchvic import case
     g, _ = forest._case(str(tmp))['tv']
     if lines:
-        with open(g, 'a') as f:
+        with open(g, 'a', encoding='utf-8') as f:
             f.write('\n'.join(lines) + '\n')
     c = case.load(g, device=device, steps=8 * days, log=lambda *a: None)
     if veghist:
@@ -173,11 +173,11 @@ ENERGY = {
 def _energy_case(tmp, device, mode, days):
     from torchvic import case
     g, _ = forest._case(str(tmp))['tv']
-    text = open(g).read().replace(
+    text = open(g, encoding='utf-8').read().replace(
         'FULL_ENERGY FALSE\nFROZEN_SOIL FALSE\nNODES 3\n',
         '\n'.join(ENERGY[mode]) + '\n')
     assert 'FULL_ENERGY TRUE' in text
-    open(g, 'w').write(text)
+    open(g, 'w', encoding='utf-8').write(text)
     return case.load(g, device=device, steps=8 * days, log=lambda *a: None)
 
 

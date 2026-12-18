@@ -94,7 +94,7 @@ def test_the_shipped_inventory_matches_the_source(extracted):
     inv, _ = extracted
     if not os.path.exists(INVENTORY):
         pytest.skip('torchvic/data/vic5_global_options.json not generated')
-    on_disk = json.load(open(INVENTORY))
+    on_disk = json.load(open(INVENTORY, encoding='utf-8'))
     assert on_disk['options'] == inv['options'], (
         'torchvic/data/vic5_global_options.json disagrees with VIC; re-run '
         'tools/extract_vic_options.py')
@@ -141,7 +141,7 @@ def test_an_option_is_never_implemented_merely_because_it_is_parsed(extracted):
                 'torchvic/io/params.py', 'torchvic/io/forcing.py',
                 'torchvic/io/classic.py', 'torchvic/io/build.py',
                 'torchvic/case.py', 'torchvic/io/history.py'):
-        sources.append(open(os.path.join(HERE, rel)).read())
+        sources.append(open(os.path.join(HERE, rel), encoding='utf-8').read())
     blob = '\n'.join(sources)
     for key in claimed:
         if inv['options'][key].get('note', '').startswith('alias of '):

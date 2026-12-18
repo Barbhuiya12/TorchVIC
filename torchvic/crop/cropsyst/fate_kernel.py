@@ -105,7 +105,7 @@ def _kernel(P, CH):
     path = os.path.join(d, "fate_%s.py" % h)
     if not os.path.exists(path):
         tmp = "%s.%d" % (path, os.getpid())
-        with open(tmp, "w") as fh:
+        with open(tmp, "w", encoding='utf-8') as fh:
             fh.write(src)
         os.replace(tmp, path)
     name = "torchvic_fate_%s" % h

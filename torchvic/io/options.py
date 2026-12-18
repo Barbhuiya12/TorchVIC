@@ -999,9 +999,9 @@ if __name__ == '__main__':                                  # pragma: no cover
     # python -m torchvic.io.options README.md    -> its options block, in place
     import sys
     if len(sys.argv) > 1:
-        with open(sys.argv[1]) as f:
+        with open(sys.argv[1], encoding='utf-8') as f:
             new = readme_block(f.read())       # build first, write after
-        with open(sys.argv[1], 'w') as f:
+        with open(sys.argv[1], 'w', encoding='utf-8') as f:
             f.write(new)
     else:
         sys.stdout.write(markdown())

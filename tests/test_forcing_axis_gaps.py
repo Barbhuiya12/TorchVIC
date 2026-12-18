@@ -142,7 +142,7 @@ def _global(work, prefix, set_options, daily):
                                 set_options=dict(SNOW_BAND='FALSE',
                                                  **set_options))
     out = []
-    for ln in open(g).read().splitlines():
+    for ln in open(g, encoding='utf-8').read().splitlines():
         w = ln.split()
         key = w[0] if w else ''
         if key == 'FORCING1':
@@ -156,7 +156,7 @@ def _global(work, prefix, set_options, daily):
                       'FORCE_TYPE TMIN tmin')
         out.append(ln)
     p = os.path.join(str(work), prefix + '.global')
-    with open(p, 'w') as fh:
+    with open(p, 'w', encoding='utf-8') as fh:
         fh.write('\n'.join(out) + '\n')
     return p
 

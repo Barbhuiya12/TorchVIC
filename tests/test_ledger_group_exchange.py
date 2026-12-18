@@ -138,7 +138,7 @@ def test_docs_state_the_coupled_residual_with_the_group_terms():
     """The page names the group terms in the displayed R_coupled formula."""
     here = os.path.dirname(os.path.abspath(__file__))
     text = open(os.path.join(os.path.dirname(here), 'docs',
-                             'WATER_ACCOUNTING.md')).read()
+                             'WATER_ACCOUNTING.md'), encoding='utf-8').read()
     formula = re.search(r'R_coupled = sum_m R_m[^\n]*\n[^\n]*\n', text)
     assert formula, 'the Coupled balance formula is missing'
     assert re.sub(r'\s+', ' ', formula.group(0)).strip() == (
@@ -154,7 +154,7 @@ def test_documented_release_number_is_the_package_version():
     repo = os.path.dirname(here)
 
     def text(*parts):
-        return open(os.path.join(repo, *parts)).read()
+        return open(os.path.join(repo, *parts), encoding="utf-8").read()
 
     v = torchvic.__version__
     assert re.search(r'^version: %s$' % re.escape(v), text('CITATION.cff'),

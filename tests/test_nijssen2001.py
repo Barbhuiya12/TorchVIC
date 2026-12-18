@@ -115,7 +115,7 @@ def test_classic_options_accepts_nijssen2001(tmp_path):
     glob = _paths.STEHE_CLASSIC_GLOBAL
     if not os.path.exists(glob):
         pytest.skip('samples/data/classic/Stehekin is not present')
-    text = open(glob).read()
+    text = open(glob, encoding='utf-8').read()
     assert 'BASEFLOW            ARNO' in text
     g = tmp_path / 'global_nijssen.txt'
     g.write_text(text.replace('BASEFLOW            ARNO',

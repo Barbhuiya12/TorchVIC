@@ -131,7 +131,7 @@ def test_drainage_is_vic510s_own_calc_q12_bit_for_bit():
     src = src if os.path.exists(src) else None
     if src is None:
         pytest.skip('pristine VIC 5.1.0 tree (reference/VIC-5.1.0) not found')
-    lines = open(src).read().splitlines()
+    lines = open(src, encoding='utf-8').read().splitlines()
     i = lines.index('calc_Q12(double Ksat,')
     j = next(k for k in range(i, len(lines)) if lines[k] == '}')
     fn = '\n'.join(lines[i - 1:j + 1])
@@ -146,7 +146,7 @@ def test_drainage_is_vic510s_own_calc_q12_bit_for_bit():
             '}\n')
     tmp = tempfile.mkdtemp(prefix='ref_q12_')
     c, exe = os.path.join(tmp, 'q12.c'), os.path.join(tmp, 'q12')
-    with open(c, 'w') as fh:
+    with open(c, 'w', encoding='utf-8') as fh:
         fh.write(shim)
     b = subprocess.run(['gcc', '-O0', '-o', exe, c, '-lm'],
                        capture_output=True, text=True)

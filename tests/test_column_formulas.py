@@ -353,7 +353,7 @@ def oracle():
 
     tmp = tempfile.mkdtemp(prefix='ref_col_')
     src = os.path.join(tmp, 'ref_col.c')
-    with open(src, 'w') as fh:
+    with open(src, 'w', encoding='utf-8') as fh:
         fh.write(SHIM)
     out = os.path.join(tmp, 'ref_col')
 

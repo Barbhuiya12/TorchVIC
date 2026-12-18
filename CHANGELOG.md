@@ -1,5 +1,117 @@
 # Changelog
 
+## 0.4.11 (2026-12-15)
+
+A fix release: 93 fixes found by an audit of 0.4.10, most of them refusals of input that used to run silently wrong, plus corrections in the coupling runtime, flood, crop and ensemble code. The VIC 5.1.0 core and VIC-WUR in `exact` mode are unchanged apart from the items under "Changes to results"; every other output is bit-identical to 0.4.10.
+
+**Coupling runtime and ledger**
+- A state connection with `lag: N` (N >= 2) delivers the export of N intervals earlier; it behaved as `lag: 1`.
+- A day-coupled connector is rolled back on any exception raised before the step commits, not only on `StepRejected`; an exception after the commit leaves the committed step as it is.
+- A window snapshot also copies CPU tensors, so the state after a rejected, redone or replayed window on the CPU is the state at the start of the window.
+- The spatial mapper adds fan-in in the CPU's order on every device, so GPU sums equal the CPU's and no longer vary in the last bits from run to run.
+- A misspelt connector option is an error that names the option, for every connector (VIC passes its leftovers to the case loader).
+- A grid declared twice must carry the same areas (relative 1e-6); the ledger allows the accepted difference.
+- The baseflow counted twice is refused when the runtime is built, for `total_runoff` and `total_runoff_daily` alike (`double_count_problems`).
+- A VIC with a named phase group takes the group of its own runtime; two runtimes built before either is initialised no longer share a group.
+- A snow-band case writes its history on cells in a coupled run (it failed at the end); the history of a restarted run covers the steps it ran, stamped with their own dates.
+- The checkpoint digest hashes arrays and tensors by content; a checkpoint is read with `weights_only=True` and never runs code.
+- The ledger writes the coupled rows, transfers and group exchange terms to disk (`ledger.csv` keeps its 13 first columns and adds `X_out_Q, X_in_Q, X_in_E, X_dup` and the element-wise worst residual; `coupled.csv` and `transfers.csv` are always written).
+- A module's declared outflow and inflow must cover what it sent and received through connections; the router-reservoir exchange is declared as an exchange between the two modules.
+
+**VIC core**
+- The MELTING season flag excludes days 60 and 273 in the southern hemisphere, as VIC writes it.
+- A negative baseflow of the bottom layer lowers the bottom-layer evaporation that is reported (OUT_EVAP, OUT_WATER_ERROR).
+- The annual NPP turns over on every step of 1 January (CARBON runs), as `vic_run` does.
+- Private, user-owned directory for the compiled CPU solvers (mode 0700, not a symlink); a directory that is group- or world-writable is no longer trusted.
+
+**Routing, reservoirs and quality**
+- Water injected at a site (return flow, withdrawal return, reservoir release and spill) relaxes toward the equilibrium temperature instead of decaying to 0 C; one-element depth or rate works on the CPU path of the quality engine.
+- The first Hanasaki schedule is planned when the learned climatology completes (the dam used to release only `q_env`); the demand climatology has its own weight, so prescribing one climatology only no longer corrupts the other.
+- D8 flow-direction codes are documented as the project convention, not ESRI compass directions; the Hanasaki docstring states the branch as coded.
+
+**Irrigation and water use**
+- A failed read of `Wcr_FRACT`, or a shape that does not match the soil, is an error; the placeholder critical moisture is announced; unlimited sources are named in the log.
+- Site vectors of the water-use connectors are sized by the router's site count; a mapping that refers to a site beyond the router is a `ValueError` naming both counts.
+
+**Groundwater**
+- Refuses non-finite and non-physical aquifer data (NaN in inactive cells is ignored), checks the cell indices of the stress lists and CHD, and names every placeholder field and refuses unknown option keys.
+- Reports and books the water that dry cells keep out of the budget (`StepResult.dry`).
+- The inner solves are lengthened only when an inner solve stayed open; `Grid.latlon` works on a single row, column or cell; the package docstring no longer advertises an in-process MODFLOW 6 backend (the engine is a PyTorch re-implementation).
+
+**Flood**
+- DEM conditioning and river burning use the four faces the solver moves water through, seed next to invalid cells, and condition to the open edges only.
+- Cells outside the DEM domain (nodata or non-finite) are walls; the engine checks the handed volumes against what it added; refuses step parameters that stop its clock; launches on its own CUDA device; the Triton and multi-GPU clocks honour `end='overshoot'`; the step cap `max_dt` is documented.
+
+**Crops**
+- CropSyst: day length is supplied to the photoperiod factor; the coupled run takes the run's own CO2 (a `vicwur_co2` stream is forwarded; with none the response is off); `vicwur_cropsyst` refuses nitrogen at construction.
+- WOFOST: refuses partitioning tables that do not conserve dry matter, parameter sets with a zero emergence temperature sum at a sowing start, and missing phenology parameters of an active module; an AFGEN table with one pair is a constant; finished `Wofost72` crops run past `max_days` with a clear error for a short store; `Calendar` defaults to the `WofostNPK` dtype; a crop-file adjustment that sets a parameter that is not applied raises a warning.
+
+**VIC-WUR**
+- The groundwater profile defaults to `fixed`; `modules()` validates `mode`.
+- The throughfall mode is set from any member, the crop included.
+- In `fixed` mode, remote water use mixes receiver and source cell areas correctly, and a return into an empty ring conserves water.
+- Refuses the `Wpwp` floor and CropSyst drainage hooks together with the GWM soil.
+
+**Forcing and I/O**
+- A daily forcing with missing days is refused instead of re-dated; a missing day in a daily record no longer spoils the rest of the record (MTCLIM); a `NOLEAP` or `360_day` calendar loads and runs on its own dates.
+- A streamed daily forcing takes its NRECS window in model steps.
+- Forcing files are selected by the year after the prefix; `STATENAME` and `INIT_STATE` are resolved relative to the global file; a repeated global-file key reads last-wins, as VIC assigns it; a `run_cell` that is a strict subset of the domain mask runs as in VIC.
+- `convert-classic` reads the snow band file and refuses ignored flags.
+- Metrics: a series with no finite observation scores NaN and a study warns.
+
+**Ensemble and parallel**
+- Members of a daily-step case keep the snow sub-step records; seeded perturbations depend only on seed, member, cell and step; the DA ledger volumes are area-weighted per cell in both `keep_cells` modes; the analysis moves the report rows with the stores; end-of-run stores are read by name.
+- A sharded run checks the parameter file's `run_cell` against the whole domain once, before the shards are cut; a killed feed reader no longer hangs the consumer; the fast-launch kernel cache is keyed by CUDA device; `run_sharded` imports `ImageDomain`.
+
+**CLI and configuration**
+- `--quiet` still reports that no history is written; run options reach study files and sharded runs and are refused where unused (`--gpus N --exact-math` runs the exact kernels); study files validate their keys and cell indices at load and write the history before reporting.
+
+**Documentation**
+- Full coupled-system configurations are marked as demonstration values; what the `run_report.json` timers hold on a GPU; solver closure sets; the CPU/GPU divergence of the VIC-WUR group; how the VIC-WUR WOFOST-NPK crop differs from WOFOST 7.2; routing dtype, member axis order and the test install route; the CropSyst irrigation scheme runoff NaN and season window; the options generator no longer truncates its target file.
+
+**Tests**
+- New regression tests for each fix; the ledger test uses the accepted area tolerance, and the sunrise-knots test follows the rounding of the first radiation slot.
+
+**Changes to results**
+- Stream temperature downstream of injections (sites with `temperature` configured): relaxes toward the equilibrium temperature (single-reach test 3.8929 C becomes 12.3358 C).
+- State connections with `lag: N` >= 2 now give the delay asked for.
+- Hanasaki reservoirs with a climatology learned online: the first schedule is planned up to 11 months earlier; runs that prescribe exactly one climatology get the correct demand average.
+- Flood connector with a conditioned DEM (basins, `condition: true`): different conditioned DEM (Guwahati: 2.0 % of cells differ); and when `free_edges` does not list all four edges, only the open edges condition the DEM (the three shipped flood configurations change). A DEM with nodata or non-finite cells: water no longer enters them. `end='overshoot'` on the Triton backend takes the last step whole.
+- VIC core: MELTING flag on days 60 and 273 south of the equator; reported OUT_EVAP and OUT_WATER_ERROR on steps with a negative bottom-layer baseflow; CARBON runs with soil pools and more than one step a day over 1 January (litterfall, `CLITTER`, `CINTER`, `CSLOW`, `RhLitter`, `RHET`, `NEE`).
+- Groundwater: a step that failed with all inner solves closed no longer retries with longer solves.
+- VIC-WUR `exact` with the crop as the only plugin applies the throughfall leak of VIC-WUR 3.0; `fixed` remote water use and returns into an empty ring (water is no longer created); the groundwater profile defaults to `fixed`.
+- CropSyst: crops with a long-day or short-day response develop with the real day length; coupled runs with a `vicwur_co2` member use that CO2 (at 410 ppm the RUE/TUE gain is 1.0875 against 1.0329 at the former fixed 370 ppm).
+- Forcing: a daily record with a missing day gives finite values after it; `NOLEAP` and `360_day` axes now run; global files with a repeated key run the last line; forcing prefixes that contain the digits of a requested year read the requested years only; streamed daily forcing window in model steps.
+- Ensemble: a daily-step case with snow sub-stepping runs its members on the sub-steps; the same seed gives a different, statistically identical noise; the DA ledger volumes change (`keep_cells=False` from a depth sum to m3); the first step after an analysis no longer carries the increment in OUT_WATER_ERROR, OUT_DELSOILMOIST and OUT_DELSWE.
+- Metrics: an empty observation scores NaN (before: nse 1, kge -0.4142, r 0).
+- Coupled ledger: `Q_boundary` and `I_boundary` of a run with reservoirs change by the exchanged volume (reporting only); GPU coupled runs with fan-in mappings are now reproducible.
+- `convert-classic` with a band file writes the bands it was given.
+- A snow-band coupled run and a restarted coupled run now write their history (before: an error or misdated values).
+
+**Upgrade notes**
+- New refusals: unknown connector options, unknown study-file keys and cell indices out of range, a grid declared twice with different areas, the baseflow counted twice, partitioning tables that do not conserve dry matter, a daily forcing with missing days, a sharded run whose `run_cell` differs from the mask, non-finite or non-physical aquifer data, bad cell indices in groundwater stress lists, nitrogen in `vicwur_cropsyst`, GWM soil with the `Wpwp` floor or CropSyst drainage hooks, step parameters that stop the flood clock, ignored `convert-classic` flags, and options a coupled `run --config` cannot use.
+- Checkpoints: a coupling checkpoint written by 0.4.10 for a configuration with an array or tensor option is refused (its digest changed); a checkpoint of a configuration without array options loads. A reservoir state saved by 0.4.10 while a climatology was being learned loads. A checkpoint is now read with `weights_only=True`, so one that holds anything but tensors, plain values and dates is refused.
+- `ledger.csv` has more columns after its first 13; `coupled.csv` and `transfers.csv` are always written.
+
+**Files and compiled regions**
+- Every text file the package reads or writes (global parameter, study and connector files, gauge and cell lists, manifests) is opened as UTF-8. Under a non-UTF-8 locale a non-ASCII character used to raise `UnicodeDecodeError`.
+- Compiled regions are cached under a key that includes which operations run as eager kernels, so a cache entry compiled with `lerp` decomposed into a fused kernel is no longer reused; `torch.lerp` in a compiled region is eager's bit for bit again.
+
+- VIC-WUR land use: a restart taken after a land-use record had closed tiles was rejected at the next record that reopened them ("a VIC-WUR kernel check failed"), because the active tiles were rebuilt from the Cv in force instead of the parameter file's Cv. The parameter Cv is now part of the checkpoint; older checkpoints load as before.
+
+- Crop connector: in a run that starts before the crop's first day, the daily series `tagp`, `twso`, `rd`, `tra` and `et0` were dropped from the output (the days before the start did not carry them). They now cover every day, NaN before the start.
+
+- A parameter file whose `run_cell` is a strict subset of the domain mask runs its `run_cell` cells, as in VIC, in a single run and in a sharded run (`--gpus`) alike.
+- An unknown key anywhere in a study file, the `case:` block included, raises `torchvic.config.UnknownKeyError` (a `KeyError` and a `ValueError`).
+
+**Known limitations**
+- In VIC-WUR `fixed` mode, branch decisions on exact zero can differ between the CPU and the GPU.
+- The local dams' inflow duplicate is reported (`X_dup`, `detail_local_inflow_double_count`), not corrected.
+- A commit loop that fails with an error other than `StepRejected` is not fully atomic.
+- Drains remain on by default.
+- After a restart, the land-use connector's ledger counter `detail_lu_apply_calls` of the first day can differ from the continuous run (a diagnostic count only; state and outputs are identical).
+- With `crop_fn: group`, the CropSyst mechanistic irrigation losses receive no ET0 or open-water ET0 from the engine.
+
 ## 0.4.10 (2026-12-04)
 
 A water-ledger release. The model physics is unchanged: discharge, evapotranspiration, soil moisture and every other output are bit-identical to 0.4.9 (checked on the Nandgaon `all_wur_nocrop` and `wur_vicwur_irrigation` configurations, one year, every array of the daily series and every output file compared byte for byte).

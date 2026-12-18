@@ -65,7 +65,7 @@ def test_a_day_at_100_m_in_shallow_water_is_8640_steps():
 
 
 def _doc():
-    with open(DOC) as f:
+    with open(DOC, encoding='utf-8') as f:
         return f.read()
 
 

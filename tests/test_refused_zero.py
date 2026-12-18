@@ -420,7 +420,7 @@ def _stehe_globals(tmp, name, extra='', daily=False):
             '%s/parameters/Stehekin_snowbands.txt\nOUTPUT_FORCE TRUE\n'
             % (startday, forcing, STEHE, STEHE, STEHE, STEHE))
     g42 = os.path.join(d, 'g42.txt')
-    open(g42, 'w').write(body + 'RESULT_DIR %s/vic\n%s' % (d, extra))
+    open(g42, 'w', encoding='utf-8').write(body + 'RESULT_DIR %s/vic\n%s' % (d, extra))
     tv = (body.replace('TIME_STEP 1', 'MODEL_STEPS_PER_DAY 24')
           .replace('SNOW_STEP 1', 'SNOW_STEPS_PER_DAY 24')
           .replace('NLAYER 3\n', '').replace('STARTHOUR 00\n', '')
@@ -430,7 +430,7 @@ def _stehe_globals(tmp, name, extra='', daily=False):
           .replace('FORCEDAY 01\n', 'FORCEDAY 01\nFORCE_STEPS_PER_DAY %d\n'
                    % (1 if daily else 24)))
     gtv = os.path.join(d, 'gtv.txt')
-    open(gtv, 'w').write(tv + 'RESULT_DIR %s/tv\n%s' % (d, extra))
+    open(gtv, 'w', encoding='utf-8').write(tv + 'RESULT_DIR %s/tv\n%s' % (d, extra))
     return d, g42, gtv
 
 

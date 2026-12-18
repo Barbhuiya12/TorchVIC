@@ -178,7 +178,7 @@ def test_the_flag_reaches_the_physics_from_a_global_file(tmp_path):
 
     def variant(line):
         g = tmp_path / ('global_%s.txt' % (line or 'absent').replace(' ', '_'))
-        text = open(CLASSIC_GLOBAL).read()
+        text = open(CLASSIC_GLOBAL, encoding='utf-8').read()
         if line:
             text += '\n%s\n' % line
         g.write_text(text)

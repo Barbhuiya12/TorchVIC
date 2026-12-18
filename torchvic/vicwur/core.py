@@ -545,7 +545,7 @@ def image_global(src, dst):
     hooks. NBARE is kept (the vicwur3 core reads it). Returns `dst`."""
     import re
     out, prefix = [], None
-    for ln in open(src).read().splitlines():
+    for ln in open(src, encoding='utf-8').read().splitlines():
         w = ln.split()
         if not w or w[0].startswith('#'):
             out.append(ln)
@@ -563,6 +563,6 @@ def image_global(src, dst):
         if w[0].upper() in _PLUGIN_KEYS:
             continue
         out.append(ln)
-    with open(dst, 'w') as f:
+    with open(dst, 'w', encoding='utf-8') as f:
         f.write('\n'.join(out) + '\n')
     return dst

@@ -117,7 +117,7 @@ def test_the_study_file_overrides_reach_the_case(tmp_path):
     assert st.case.core == '5.0.1'
     with pytest.raises(KeyError, match='metric'):
         bad = tmp_path / 'bad.yaml'
-        bad.write_text(open(path).read().replace('[nse, kge, rmse]',
+        bad.write_text(open(path, encoding='utf-8').read().replace('[nse, kge, rmse]',
                                                  '[nash]'))
         config.load(str(bad))
 
@@ -155,7 +155,7 @@ def test_a_study_whose_observation_misses_the_run_window_reports_nan(tmp_path):
     path, _ = _study_file(tmp_path)
     (tmp_path / 'late.csv').write_text(
         'date,runoff\n2001-01-01,1.0\n2001-01-02,2.0\n2001-01-03,3.0\n')
-    text = open(path).read().replace(
+    text = open(path, encoding='utf-8').read().replace(
         'runoff: {file: obs_runoff.txt}',
         'runoff: {file: late.csv, freq: daily}')
     p2 = tmp_path / 'late.yaml'
@@ -172,7 +172,7 @@ def test_a_study_whose_observation_misses_the_run_window_reports_nan(tmp_path):
 def _edited(tmp_path, old, new):
     path, _ = _study_file(tmp_path)
     bad = tmp_path / 'edited.yaml'
-    text = open(path).read()
+    text = open(path, encoding='utf-8').read()
     assert old in text
     bad.write_text(text.replace(old, new, 1))
     return str(bad)
@@ -189,7 +189,7 @@ def test_a_misspelt_study_key_is_refused_not_ignored(tmp_path):
 def test_an_observation_cell_outside_the_case_is_refused_at_load(tmp_path):
     path, _ = _study_file(tmp_path)
     bad = tmp_path / 'cells.yaml'
-    text = open(path).read()
+    text = open(path, encoding='utf-8').read()
     bad.write_text(text.replace('{file: obs_runoff.txt}', '{file: obs_runoff.txt, cells: 9999}', 1))
     with pytest.raises(IndexError, match='outside'):
         config.load(str(bad))

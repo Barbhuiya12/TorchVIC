@@ -709,7 +709,7 @@ class VegLibrary(object):
     @classmethod
     def read(cls, path):
         out = {}
-        for line in open(path):
+        for line in open(path, encoding='utf-8'):
             line = line.strip()
             if not line or line.startswith('#'):
                 continue
@@ -762,7 +762,7 @@ class VegParam(object):
     def read(cls, path, n_root_zones=3, lai_from_param=True):
         cells = {}
         toks = []
-        for line in open(path):
+        for line in open(path, encoding='utf-8'):
             if line.strip() and not line.startswith('#'):
                 toks.extend(line.split())
         i = 0

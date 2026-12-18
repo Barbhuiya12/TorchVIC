@@ -72,7 +72,7 @@ def _load():
         so = os.path.join(d, 'xmath_%s.so' % tag)
         if not _cachedir.trusted_file(so):
             c = so[:-3] + '.%d.c' % os.getpid()
-            open(c, 'w').write(_SRC)
+            open(c, 'w', encoding='utf-8').write(_SRC)
             subprocess.run(['gcc', '-O1', '-fPIC', '-shared', '-fno-builtin',
                             '-fno-fast-math', '-ffp-contract=off', c, '-o',
                             so + '.%d' % os.getpid(), '-lm'], check=True,
