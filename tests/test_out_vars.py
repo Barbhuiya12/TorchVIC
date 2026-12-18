@@ -196,7 +196,7 @@ def _row_run(tmp_path_factory, rid, days, extra=()):
     vic_rc, _ = R.run_vic(r, d)
     tv_rc, _ = R.run_tv(r, d, 'cpu', 4, days, extra=extra)
     assert vic_rc == 0 and tv_rc == 0, open(
-        os.path.join(d, 'tv.log')).read()[-3000:]
+        os.path.join(d, 'tv.log'), encoding='utf-8').read()[-3000:]
     return d
 
 

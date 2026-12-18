@@ -49,7 +49,7 @@ def _global(tmp, name, start, end, extra=()):
     d = os.path.join(tmp, name)
     os.makedirs(os.path.join(d, 'out'))
     g = os.path.join(d, 'global.txt')
-    with open(g, 'w') as f:
+    with open(g, 'w', encoding='utf-8') as f:
         f.write(matrix.global_text(r, os.path.join(d, 'out'), d,
                                    matrix.outvars(full=True),
                                    extra_lines=list(extra)))

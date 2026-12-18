@@ -421,7 +421,7 @@ def _l2_case(case, device="cpu"):
     f = glob.glob(f"{SIM}/Scenarios/Liu_Linux_{case}_*/VIC_output/vic_crop_daily*")
     if not f:
         pytest.skip(f"reference crop csv of {case} not present")
-    rows = list(csv.reader(open(f[0])))
+    rows = list(csv.reader(open(f[0], encoding='utf-8')))
     H = {h: i for i, h in enumerate(rows[0])}
     data = defaultdict(list)
     for r in rows[1:]:

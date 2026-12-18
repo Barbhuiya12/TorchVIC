@@ -93,7 +93,7 @@ class Feed(object):
 
 def _alive(pid):
     try:
-        with open('/proc/%d/stat' % pid) as fh:
+        with open('/proc/%d/stat' % pid, encoding='utf-8') as fh:
             return fh.read().rsplit(')', 1)[1].split()[0] not in 'ZX'
     except (OSError, IndexError):
         pass

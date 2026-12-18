@@ -191,7 +191,7 @@ class Mapping(object):
         if 'pairs' in m:
             pairs = m['pairs']
         else:
-            with open(m['file']) as fh:
+            with open(m['file'], encoding='utf-8') as fh:
                 rows = list(csv.DictReader(fh))
             pairs = [(r['source'], r['target'], r['fraction'])
                      for r in rows]

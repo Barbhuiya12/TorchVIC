@@ -172,11 +172,15 @@ from the configuration file's directory.
 * **construction** (`Runtime`): connector options, missing dependencies,
   lag-0 cycles without `iterate`, flux/state kind mismatch, unit mismatch,
   grid mismatch without a mapping, a flux output feeding two connections,
-  two modules that write one store.
+  two modules that write one store. A connector option that no connector
+  reads (a misspelt name) is an error that names the option; it no longer
+  runs with the default.
 * **initialisation**: the data; grids and their sizes, mapping conservation
   (each source element's fractions sum to 1), depth <-> volume needing
   areas, connectors agreeing on the run's length, a fast producer feeding a
-  slower consumer at lag 0, unavailable backends.
+  slower consumer at lag 0, unavailable backends. A grid that two modules
+  declare must carry the same areas (equal to a relative 1e-6), otherwise the
+  run is refused; the ledger allows the accepted difference.
 
 ### Example configurations
 

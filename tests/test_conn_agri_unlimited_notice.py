@@ -186,7 +186,7 @@ def test_the_log_points_to_docs_that_say_what_it_claims():
                        'docs', 'connectors', 'irrigation.md')
     if not os.path.exists(doc):
         pytest.skip('the documentation is not shipped with the tests')
-    with open(doc) as fh:
+    with open(doc, encoding='utf-8') as fh:
         words = ' '.join(fh.read().split())
     assert 'booked in `Q_out` and do not enter the routing connector' in words
     assert "no output to the routing connector's `withdrawal_request`" in words

@@ -566,7 +566,7 @@ def _scalar(text, name, path):
 
 def parse_crop_file(path):
     """-> (scalars dict name->float32 value, tables dict name->(x, y))."""
-    text = open(path).read()
+    text = open(path, encoding='utf-8').read()
     lines = text.splitlines()
     sc = {}
     for nm in CROP_SCALARS:
@@ -614,7 +614,7 @@ def parse_crop_file(path):
 
 
 def parse_management_file(path):
-    text = open(path).read()
+    text = open(path, encoding='utf-8').read()
     lines = text.splitlines()
     sc = {}
     for nm in MNG_SCALARS:
@@ -672,7 +672,7 @@ class WofostText(_Base):
 def read_wofost_text(path, n_crop_types, device='cpu', dtype=torch.float64):
     out = WofostText()
     rows = []
-    with open(path) as f:
+    with open(path, encoding='utf-8') as f:
         for ln in f:
             if not ln or ln[0] in '* \n\r':
                 continue
@@ -768,7 +768,7 @@ def parse_global(path):
     """Key -> list of token lists (every occurrence), for the keys the
     plugin readers need; the rest are kept too and ignored."""
     out = {}
-    with open(path) as f:
+    with open(path, encoding='utf-8') as f:
         for ln in f:
             ln = ln.split('#')[0].strip()
             if not ln:

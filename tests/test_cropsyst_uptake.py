@@ -177,7 +177,7 @@ def compare(rows, outs, device="cpu"):
 
 def _golden():
     rows, outs = [], []
-    with open(GOLDEN) as f:
+    with open(GOLDEN, encoding='utf-8') as f:
         for line in f:
             if line.startswith("#"):
                 continue
@@ -324,7 +324,7 @@ def _write_golden(n=140):
     rows = make_cases(n, seed=2026)
     outs = run_oracle(rows)
     os.makedirs(os.path.dirname(GOLDEN), exist_ok=True)
-    with open(GOLDEN, "w") as f:
+    with open(GOLDEN, "w", encoding='utf-8') as f:
         f.write("# ref_cropsyst_uptake L1 cases (I4): input row | oracle output row, C99 hex floats\n")
         for r, o in zip(rows, outs):
             f.write(_fmt(r) + " | " + " ".join(float(x).hex() for x in o) + "\n")

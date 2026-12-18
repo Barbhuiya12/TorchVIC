@@ -521,7 +521,7 @@ def sdr_operations():
     if _SDR is None:
         import os
         _SDR = {}
-        for line in open(os.path.join(os.path.dirname(__file__), "sdr_field_ops.txt")):
+        for line in open(os.path.join(os.path.dirname(__file__), "sdr_field_ops.txt"), encoding='utf-8'):
             if not line.startswith("OP "):
                 continue
             a = line.rstrip("\n").split(" ", 18)

@@ -166,7 +166,7 @@ def _agg3(tmp_path):
     out = tmp_path / 'global_agg3.txt'
     out.write_text('\n'.join(
         'AGGFREQ NDAYS 3' if ln.split()[:1] == ['AGGFREQ'] else ln
-        for ln in open(STEHE).read().splitlines()) + '\n')
+        for ln in open(STEHE, encoding='utf-8').read().splitlines()) + '\n')
     return str(out)
 
 

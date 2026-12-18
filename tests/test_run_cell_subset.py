@@ -94,7 +94,9 @@ def test_image_domain_reads_only_run_cell_from_a_parameter_file_path(
     seen = set().union(*loaded)
     assert 'run_cell' in seen and not (seen & others), sorted(seen)
     assert [c for c in calls if c[1] == p] == [('read_vars', p, ('run_cell',))]
-    assert not ncshare._OPEN
+    # no handle on this file (other tests' files may still be shared)
+    real = os.path.realpath(p)
+    assert not [k for k in ncshare._OPEN if k[0] == real]
     # the same active set as from a dataset the caller opened
     import xarray as xr
     with xr.open_dataset(p) as pds:
@@ -161,13 +163,13 @@ def _stehekin_global(work, name, params=None):
     finally:
         _paths._tmpdir = keep
     out = []
-    for ln in open(g).read().splitlines():
+    for ln in open(g, encoding='utf-8').read().splitlines():
         w = ln.split()
         if params is not None and w and w[0] == 'PARAMETERS':
             ln = 'PARAMETERS %s' % params
         out.append(ln)
     p = os.path.join(str(work), name)
-    with open(p, 'w') as fh:
+    with open(p, 'w', encoding='utf-8') as fh:
         fh.write('\n'.join(out) + '\n')
     return p
 

@@ -35,7 +35,7 @@ def read_dump(model, nitrogen):
     """Per day (one S line per crop process_day): (interception, width, breadth, height or None)."""
     f = glob.glob(f"{runs_dir(model, nitrogen)}/Liu_Linux_{CASE}_*/VIC_output/arch_dump.txt")[0]
     days, ext = [], None
-    for line in open(f):
+    for line in open(f, encoding='utf-8'):
         a = line.split()
         if a[0] == "E":
             ext = tuple(float(x) for x in a[4:7])

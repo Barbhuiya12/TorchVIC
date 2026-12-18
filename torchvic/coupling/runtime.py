@@ -1297,7 +1297,7 @@ class TorchVIC(object):
             paths.append(L.write_transfers_csv(
                 os.path.join(o['dir'], 'transfers.csv')))
             p = os.path.join(o['dir'], 'run_report.json')
-            with open(p, 'w') as fh:
+            with open(p, 'w', encoding='utf-8') as fh:
                 json.dump(self.runtime.report(), fh, indent=1, default=str)
             paths.append(p)
         return paths

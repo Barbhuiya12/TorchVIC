@@ -43,7 +43,7 @@ def make_case(ns, no, nuh, nt, seed, offsets=None, dtype=torch.float64):
 def run_c(path, runoff, uh, s2o, area, off, dt):
     nt, ns = runoff.shape
     nuh, no = uh.shape[0], area.shape[0]
-    with open(path, 'w') as fh:
+    with open(path, 'w', encoding='utf-8') as fh:
         fh.write('%d %d %d %d %.17g\n' % (ns, no, nuh, nt, dt))
         fh.write(' '.join(str(int(x)) for x in s2o) + '\n')
         fh.write(' '.join(str(int(x)) for x in off) + '\n')

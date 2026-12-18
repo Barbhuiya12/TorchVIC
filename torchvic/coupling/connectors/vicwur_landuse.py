@@ -49,7 +49,8 @@ Options
     air_temp  Series spec [N] (C) for the new-snow density; default the
               attached case's own air temperature
 
-State (checkpoint): the Cv in force, the held forced Cv, the due flag.
+State (checkpoint): the Cv in force, the held forced Cv, the due flag, the
+parameter-file Cv (cv0) that fixes the active tiles.
 
 Ledger (m3 per day): what the leftover hand-over moves: I_ext = leftover
 taken from the irrigation store (+ water the exact mode's unweighted
@@ -112,6 +113,11 @@ class VicWurLanduseConnector(WurConnector):
         #: exact mode: (mask [cell, tile], {state name: [col, tile, ...]})
         #: of the active tiles the last record closed (Cv <= 0), see _thaw
         self._frozen = None
+        #: the parameter file's Cv [cell, tile] (the active tiles are its
+        #: Cv > 0, as in the C's nv_active): read from VIC's mosaic when the
+        #: first record is applied, before the hook overwrites it with the
+        #: Cv in force, so a restart takes it from the checkpoint
+        self._cv0 = None
 
     def _init(self, context):
         d = self.dev
@@ -146,7 +152,9 @@ class VicWurLanduseConnector(WurConnector):
                 self.name, self.N, L['n_cell']))
         d = self.dev
         mos = G.vic.driver.mosaic()
-        cv0 = G.cell_rows(mos.cv).to(d, torch.float64)
+        cv0 = (self._cv0 if self._cv0 is not None else
+               G.cell_rows(mos.cv).to(d, torch.float64))
+        self._cv0 = cv0
         nt = cv0.shape[1]
         k = torch.arange(nt, device=d)
         active = cv0 > 0                                    # nv_active
@@ -465,7 +473,8 @@ class VicWurLanduseConnector(WurConnector):
                     forced=None if self._forced is None
                     else self._forced.clone(), due=self._due,
                     # replaced whole at a record, never edited in place
-                    frozen=fz)
+                    frozen=fz,
+                    cv0=None if self._cv0 is None else self._cv0.clone())
 
     def _load(self, blob):
         c, f = blob.get('cv'), blob.get('forced')
@@ -474,4 +483,10 @@ class VicWurLanduseConnector(WurConnector):
         self._due = bool(blob.get('due', False))
         fz = blob.get('frozen')
         self._frozen = None if fz is None else (fz[0].to(self.dev), fz[1])
+        # a checkpoint without cv0 (older format) leaves the mosaic's Cv at
+        # the first record after the load
+        c0 = blob.get('cv0')
+        if c0 is not None:
+            self._cv0 = c0.to(self.dev, torch.float64).clone()
+            self._st = None
 

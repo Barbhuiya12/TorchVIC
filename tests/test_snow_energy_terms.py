@@ -108,7 +108,7 @@ def _matrix_row_against_vic(tmp_path, rid, days):
             os.environ.pop('PYTHONPATH')
         else:
             os.environ['PYTHONPATH'] = env_pp
-    assert rc_v == 0 and rc_t == 0, open(os.path.join(d, 'tv.log')).read()[-2000:]
+    assert rc_v == 0 and rc_t == 0, open(os.path.join(d, 'tv.log'), encoding='utf-8').read()[-2000:]
     return C.compare_dirs(os.path.join(d, 'vic'), os.path.join(d, 'tv'), r,
                           dict(vic_rc=0, tv_rc=0))
 

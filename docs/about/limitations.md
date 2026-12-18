@@ -1,6 +1,6 @@
-# Known limitations of TorchVIC 0.4.10
+# Known limitations of TorchVIC 0.4.11
 
-This page lists what TorchVIC 0.4.10 does not do, or does differently from
+This page lists what TorchVIC 0.4.11 does not do, or does differently from
 VIC, and gives a workaround wherever there is one. The measurements quoted in
 these pages were made with TorchVIC 0.4.7; the changes of 0.4.8 are in the
 [release notes](../development/release-notes.md). With `--core 5.1.0` (the

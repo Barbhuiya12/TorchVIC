@@ -32,7 +32,7 @@ PHRASES = {"germination": 2, "emergence": 3, "restart": 4, "Activegrowth": 5, "c
 
 def ref_csv(case, nitrogen, runs=None):
     f = glob.glob(f"{runs or L.runs_dir(nitrogen)}/Liu_Linux_{case}_*/VIC_output/vic_crop_daily*")[0]
-    rows = list(csv.reader(open(f)))
+    rows = list(csv.reader(open(f, encoding='utf-8')))
     H = {h: i for i, h in enumerate(rows[0])}
     return H, rows[1:]
 

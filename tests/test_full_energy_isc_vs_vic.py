@@ -46,7 +46,7 @@ def _run(tmp, rid, days):
     st['vic_rc'], _ = R.run_vic(r, d)
     st['tv_rc'], _ = R.run_tv(r, d, 'cpu', 4, days)
     assert st['vic_rc'] == 0 and st['tv_rc'] == 0, open(
-        os.path.join(d, 'tv.log')).read()[-3000:]
+        os.path.join(d, 'tv.log'), encoding='utf-8').read()[-3000:]
     res = C.compare_dirs(os.path.join(d, 'vic'), os.path.join(d, 'tv'), r, st)
     return {v['var']: v for v in res['vars'] if 'score' in v}, res
 

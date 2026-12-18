@@ -147,7 +147,7 @@ def _read(rundir, names):
 
 
 def _flags(run):
-    t = open(f'{GR}/{run}/global_W3.txt').read()
+    t = open(f'{GR}/{run}/global_W3.txt', encoding='utf-8').read()
 
     def on(k):
         return re.search(rf'^{k}\s+TRUE', t, re.M) is not None
@@ -256,12 +256,12 @@ def test_routing_error_l2(run):
 
 
 XRUNS = sorted(os.path.basename(p)[:-2] for p in glob.glob(GX + '/*_d')
-               if os.path.exists(p + '/rc') and open(p + '/rc').read().strip()
+               if os.path.exists(p + '/rc') and open(p + '/rc', encoding='utf-8').read().strip()
                == '0')
 
 
 def _xglobal(run, v):
-    t = open(f'{GX}/{run}_{v}/global.txt').read()
+    t = open(f'{GX}/{run}_{v}/global.txt', encoding='utf-8').read()
 
     def on(k):
         return re.search(rf'^{k}\s+TRUE', t, re.M) is not None
@@ -277,7 +277,7 @@ def test_vic_water_error_l2(run):
     names = ('WATER_ERROR PREC EVAP RUNOFF BASEFLOW GWRECHARGE SWE '
              'SNOW_CANOPY WDEW SURFSTOR APPLIED').split()
     names = [n for n in names if n != 'APPLIED' or fl['irrigation']]
-    dams = re.search(r'^DAMS\s+TRUE', open(f'{GX}/{run}_d/global.txt').read(),
+    dams = re.search(r'^DAMS\s+TRUE', open(f'{GX}/{run}_d/global.txt', encoding='utf-8').read(),
                      re.M) is not None
     if dams:
         names += ['LDAM_RELEASE', 'LDAM_INFLOW']
@@ -340,7 +340,7 @@ def _agg_cases():
     for r in XRUNS:
         for v in ('a5', 'am'):
             if os.path.exists(f'{GX}/{r}_{v}/rc') and \
-                    open(f'{GX}/{r}_{v}/rc').read().strip() == '0':
+                    open(f'{GX}/{r}_{v}/rc', encoding='utf-8').read().strip() == '0':
                 c.append((r, v))
     return c
 

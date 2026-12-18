@@ -176,8 +176,8 @@ def test_wofost_text(inp):
 
 def test_wofost_text_crop_count_errors(tmp_path):
     p = str(tmp_path / 'w.txt')
-    line = open(R1 + '/wofost_text.txt').read().splitlines()
-    open(p, 'w').write('\n'.join(line[:3]) + '\n')       # one crop only
+    line = open(R1 + '/wofost_text.txt', encoding='utf-8').read().splitlines()
+    open(p, 'w', encoding='utf-8').write('\n'.join(line[:3]) + '\n')       # one crop only
     assert P.read_wofost_text(p, 2).n_crops == 1          # k + 1 < NC is ok
     with pytest.raises(P.VicWurInputError, match='more'):
         P.read_wofost_text(R1 + '/wofost_text.txt', 1)
@@ -291,7 +291,7 @@ def test_crop_ncrop_mismatch_is_error(tmp_path, grid):
 
 
 def test_crop_text_missing_variable_is_error(tmp_path):
-    src = open(R1 + '/wofost/crop_maize.txt').read()
+    src = open(R1 + '/wofost/crop_maize.txt', encoding='utf-8').read()
     bad = tmp_path / 'c.txt'
     bad.write_text(src.replace('TCNT =', 'TCNX ='))
     with pytest.raises(P.VicWurInputError, match='TCNT'):
@@ -308,7 +308,7 @@ def test_global_file_parser():
 
 def test_missing_rout_steps_per_day_is_error(tmp_path):
     # rout_get_global_param.c:94-96: C stops when ROUT_STEPS_PER_DAY is absent
-    txt = ''.join(l for l in open(GLOBAL)
+    txt = ''.join(l for l in open(GLOBAL, encoding='utf-8')
                   if not l.upper().startswith('ROUT_STEPS_PER_DAY'))
     gp = tmp_path / 'global_no_rout.txt'
     gp.write_text(txt)

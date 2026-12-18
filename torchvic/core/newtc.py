@@ -461,7 +461,7 @@ def _load():
         so = os.path.join(d, 'newtc_%s.so' % tag)
         if not _cachedir.trusted_file(so):
             c = so[:-3] + '.%d.c' % os.getpid()
-            with open(c, 'w') as fh:
+            with open(c, 'w', encoding='utf-8') as fh:
                 fh.write(_SRC)
             subprocess.run(['gcc', '-O2', '-fPIC', '-shared', '-fno-builtin',
                             '-fno-fast-math', '-ffp-contract=off', '-pthread',

@@ -88,7 +88,7 @@ def main(argv=None):
         res['letkf_obs'] = int(cells.numel())
         print('letkf', res['letkf_seconds'], flush=True)
     if a.out:
-        json.dump(res, open(a.out, 'w'), indent=1)
+        json.dump(res, open(a.out, 'w', encoding='utf-8'), indent=1)
     return 0
 
 

@@ -215,7 +215,7 @@ def nonrenew_limit(g):
     lim = None
     cf = _gv(g, 'CONSTANTS')
     if cf and os.path.exists(cf):
-        for ln in open(cf):
+        for ln in open(cf, encoding='utf-8'):
             w = ln.split('#')[0].split()
             if len(w) > 1 and w[0] == 'NONRENEWABLE_LIMIT':
                 lim = float(w[1])

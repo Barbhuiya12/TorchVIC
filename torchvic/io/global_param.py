@@ -97,7 +97,7 @@ def load_inventory(path=None):
     if not os.path.exists(path):
         return None
     try:
-        with open(path) as f:
+        with open(path, encoding='utf-8') as f:
             inv = json.load(f)
     except (ValueError, IOError):                            # pragma: no cover
         # A truncated or half-written inventory must not take the reader down
@@ -195,7 +195,7 @@ class GlobalParam(object):
         self._parse()
 
     def _parse(self):
-        for line in open(self.path):
+        for line in open(self.path, encoding='utf-8'):
             line = line.split('#', 1)[0].strip()
             if not line:
                 continue
@@ -251,7 +251,7 @@ class GlobalParam(object):
         if not os.path.isabs(path) and not os.path.exists(path):
             path = os.path.join(self.root, path)
         out, other = {}, []
-        for line in open(path):
+        for line in open(path, encoding='utf-8'):
             line = line.split('#', 1)[0].strip()
             if not line:
                 continue

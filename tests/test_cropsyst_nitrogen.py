@@ -214,7 +214,7 @@ SIM = _paths.data('build/vic_cropsyst/VIC-CropSyst_v3_CRB/Simulation')
 
 def _crp_section(path, section):
     out, on = {}, False
-    for line in open(path, errors="replace"):
+    for line in open(path, errors="replace", encoding='utf-8'):
         line = line.strip()
         if line.startswith("["):
             on = line == f"[{section}]"
@@ -233,7 +233,7 @@ def _crop_names(case):
     import csv
     import glob
     f = glob.glob(f"{SIM}/Scenarios/Liu_Linux_{case}_*/VIC_output/vic_crop_daily*")[0]
-    rows = list(csv.reader(open(f)))
+    rows = list(csv.reader(open(f, encoding='utf-8')))
     H = {h: i for i, h in enumerate(rows[0])}
     return {(int(r[H["Year"]]), int(r[H["DOY"]]), int(r[H["CroppingSyst_code"]])): r[H["Crop_name"]] for r in rows[1:]}
 

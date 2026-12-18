@@ -126,7 +126,7 @@ def _paths(x, base):
 
 
 def read(path):
-    with open(path) as fh:
+    with open(path, encoding='utf-8') as fh:
         text = fh.read()
     if path.endswith('.json'):
         return json.loads(text)

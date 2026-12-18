@@ -1051,7 +1051,7 @@ put(d + '/fdir.nc', fdir=code)
 put(d + '/domain.nc', mask=mask.astype(np.int8), area=area, frac=frac)
 net, cells2 = rn.d8_downstream(code, mask, lat, lon)
 low = [int(net.order[-1]), int(net.order[len(net.order) // 3])]
-with open(d + '/gauges.csv', 'w') as fh:
+with open(d + '/gauges.csv', 'w', encoding='utf-8') as fh:
     fh.write('lat,lng\n')
     for c in low:
         fh.write('%.10f,%.10f\n' % (lat[cells2[c, 0]], lon[cells2[c, 1]]))

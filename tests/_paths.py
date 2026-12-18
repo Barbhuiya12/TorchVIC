@@ -108,7 +108,7 @@ def reference_global(name):
     os.makedirs(os.path.join(tmp, 'results'), exist_ok=True)
     os.makedirs(os.path.join(tmp, 'logs'), exist_ok=True)
     lines = []
-    for ln in open(src).read().splitlines():
+    for ln in open(src, encoding='utf-8').read().splitlines():
         key = ln.split()[0] if ln.split() else ''
         if key == 'RESULT_DIR':
             ln = 'RESULT_DIR %s/results/' % tmp
@@ -118,7 +118,7 @@ def reference_global(name):
             ln = _SAMPLE_PATH.sub(SAMPLE_DATA, ln)
         lines.append(ln)
     out = os.path.join(tmp, name)
-    with open(out, 'w') as fh:
+    with open(out, 'w', encoding='utf-8') as fh:
         fh.write('\n'.join(lines) + '\n')
     return out
 
@@ -145,7 +145,7 @@ def relocated_global(path, set_options=None):
     tmp = os.path.join(_tmpdir(), 'relocated', os.path.basename(here))
     os.makedirs(os.path.join(tmp, 'out'), exist_ok=True)
     lines = []
-    for ln in open(path).read().splitlines():
+    for ln in open(path, encoding='utf-8').read().splitlines():
         key = ln.split()[0] if ln.split() else ''
         if key in ('RESULT_DIR', 'LOG_DIR'):
             ln = '%s %s/out/' % (key, tmp)
@@ -163,7 +163,7 @@ def relocated_global(path, set_options=None):
                     ln = ln.replace(tok, new)
         lines.append(ln)
     out = os.path.join(tmp, os.path.basename(path))
-    with open(out, 'w') as fh:
+    with open(out, 'w', encoding='utf-8') as fh:
         fh.write('\n'.join(lines) + '\n')
     return out
 

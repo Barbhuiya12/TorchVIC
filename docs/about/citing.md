@@ -11,13 +11,13 @@ same title, authors and license, and GitHub reads it for its *Cite this
 repository* button:
 
 > Barbhuiya, S. and Gupta, V.: TorchVIC: the VIC 5 land surface model in PyTorch, version
-> 0.4.10, GPL-3.0-or-later, <https://github.com/Barbhuiya12/TorchVIC>.
+> 0.4.11, GPL-3.0-or-later, <https://github.com/Barbhuiya12/TorchVIC>.
 
 ```bibtex
 @software{barbhuiya_torchvic,
   author  = {Barbhuiya, Siddik and Gupta, Vivek},
   title   = {{TorchVIC}: the {VIC} 5 land surface model in {PyTorch}},
-  version = {0.4.10},
+  version = {0.4.11},
   license = {GPL-3.0-or-later},
   url     = {https://github.com/Barbhuiya12/TorchVIC}
 }

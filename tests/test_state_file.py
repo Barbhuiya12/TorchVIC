@@ -41,7 +41,7 @@ def _global(tmp, name, start, end, mode='EB', extra=(), case='stehe'):
     txt = matrix.global_text(r, res, res, ['OUT_PREC'],
                              extra_lines=list(extra))
     g = os.path.join(res, 'global.txt')
-    open(g, 'w').write(txt)
+    open(g, 'w', encoding='utf-8').write(txt)
     return g
 
 

@@ -94,7 +94,7 @@ def available(run):
     d = run_dir(run)
     return (os.path.exists(os.path.join(d, 'dump.bin'))
             and os.path.exists(os.path.join(d, 'W3', 'rc'))
-            and open(os.path.join(d, 'W3', 'rc')).read().strip() == '0')
+            and open(os.path.join(d, 'W3', 'rc'), encoding='utf-8').read().strip() == '0')
 
 
 # ------------------------------------------------------------------- dump

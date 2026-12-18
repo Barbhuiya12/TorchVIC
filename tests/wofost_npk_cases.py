@@ -217,7 +217,7 @@ def write_season(path, tmpl, setup, opts, dates, forc, leafevery=0):
 
 def run_oracle(exe, inp, out):
     subprocess.run([exe, inp, out], check=True)
-    names = open(out + '.names').read().split()
+    names = open(out + '.names', encoding='utf-8').read().split()
     return names
 
 
@@ -545,7 +545,7 @@ def dump_field_names():
     """Field names of the oracle's FIELDS macro (also the crop record of
     the crop-dump build, crops/src/crop_dump.c), in order."""
     import re
-    src = open(os.path.join(ORACLE, 'ref_vicwur_wofost.c')).read()
+    src = open(os.path.join(ORACLE, 'ref_vicwur_wofost.c'), encoding='utf-8').read()
     st = re.findall(r'X\(P ## _st_(\w+),',
                     src.split('#define NUTRIENT_ST')[1].split('#define')[0])
     rt = re.findall(r'X\(P ## _rt_(\w+),',

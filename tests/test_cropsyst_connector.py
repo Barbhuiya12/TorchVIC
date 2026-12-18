@@ -45,7 +45,7 @@ def _l2_inputs(case, runs=None):
     f = glob.glob(f"{runs or tg.L2_RUNS}/Liu_Linux_{case}_*/VIC_output/vic_crop_daily*")
     if not f:
         pytest.skip(f"reference crop csv of {case} not present")
-    with open(f[0]) as fh:
+    with open(f[0], encoding='utf-8') as fh:
         rows = list(csv.reader(fh))
     H = {h: i for i, h in enumerate(rows[0])}
     data = defaultdict(list)
@@ -54,13 +54,13 @@ def _l2_inputs(case, runs=None):
     tiles = sorted(data)
     nd, T = len(data[tiles[0]]), len(tiles)
     col = lambda name, fn=float: [[fn(data[k][d][H[name]]) for k in tiles] for d in range(nd)]
-    soil = open(glob.glob(f"{SIM}/Database/Soil/soil_param_id_{case}_*")[0]).read().split()
+    soil = open(glob.glob(f"{SIM}/Database/Soil/soil_param_id_{case}_*")[0], encoding='utf-8').read().split()
     thick = [float(x) for x in soil[78:95]]
     dpath = os.path.join(os.path.dirname(f[0]), "i6_dump.txt")
     if not os.path.exists(dpath):
         pytest.skip("i6 dump of the reference run not present")
     dump = {}
-    with open(dpath) as fh:
+    with open(dpath, encoding='utf-8') as fh:
         for line in fh:
             a = line.split()
             dump[(int(a[0]), int(a[1]), a[2])] = [float.fromhex(x) for x in a[3:]]

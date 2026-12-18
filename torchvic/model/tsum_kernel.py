@@ -122,7 +122,7 @@ def _kernel(R, L):
     path = os.path.join(_cache_dir(), 'tsum_%d_%d_%s.py' % (R, L, h))
     if not os.path.exists(path):
         tmp = '%s.%d' % (path, os.getpid())
-        with open(tmp, 'w') as fh:
+        with open(tmp, 'w', encoding='utf-8') as fh:
             fh.write(src)
         os.replace(tmp, path)
     name = 'torchvic_tsum_%d_%d_%s' % (R, L, h)

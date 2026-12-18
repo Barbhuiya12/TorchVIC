@@ -51,7 +51,7 @@ DTYPES = {'float64': torch.float64, 'float32': torch.float32,
 
 
 def _read(path):
-    with open(path) as fh:
+    with open(path, encoding='utf-8') as fh:
         text = fh.read()
     if path.endswith(('.json',)):
         return json.loads(text)
@@ -155,7 +155,7 @@ def read_csv_dates(path, value_column, date_column=None, date_format=None,
     `match_days` to refuse.
     """
     what = what or os.path.basename(path)
-    with open(path, newline='') as fh:
+    with open(path, newline='', encoding='utf-8') as fh:
         rd = csv.DictReader(fh)
         cols = rd.fieldnames or []
         dc = date_column
@@ -253,7 +253,7 @@ def read_series(path, n, dtype, device, dates=None, freq='step',
     Everything outside the window is dropped. Returns [n] with nan where
     unobserved.
     """
-    with open(path) as fh:
+    with open(path, encoding='utf-8') as fh:
         lines = [ln.rstrip('\r\n') for ln in fh]
     # comment lines go (np.loadtxt's '#'), and so do trailing comments
     body = [ln.split('#', 1)[0] for ln in lines
@@ -367,15 +367,20 @@ _OBS_KEYS = {'file', 'freq', 'cells', 'agg', 'column', 'date_column',
 _REPORT_KEYS = {'metrics'}
 
 
+class UnknownKeyError(KeyError, ValueError):
+    """A study-file key that nothing reads (a KeyError, and a ValueError
+    as for any other bad value in the file)."""
+
+
 def _only_known(where, got, known, path):
     """A key the study file spells and nothing reads is a typo that changes
     the run without a word: refuse it."""
     bad = sorted(str(k) for k in got if k not in known)
     if bad:
-        raise KeyError('%s: unknown key%s %s in %s; known: %s'
-                       % (path, 's' if len(bad) > 1 else '',
-                          ', '.join(repr(k) for k in bad), where,
-                          ', '.join(sorted(known))))
+        raise UnknownKeyError('%s: unknown key%s %s in %s; known: %s'
+                              % (path, 's' if len(bad) > 1 else '',
+                                 ', '.join(repr(k) for k in bad), where,
+                                 ', '.join(sorted(known))))
 
 
 class Study(object):
@@ -394,11 +399,7 @@ class Study(object):
         say = log or (lambda *a: None)
         _only_known('the study file', cfg, _STUDY_KEYS, path)
         c = dict(cfg.get('case') or {})
-        bad = sorted(set(c) - self.CASE_KEYS)
-        if bad:
-            raise ValueError('%s: unknown case option(s) %s (known: %s)'
-                             % (path, ', '.join(bad),
-                                ', '.join(sorted(self.CASE_KEYS))))
+        _only_known('the case block', c, self.CASE_KEYS, path)
         for _n, _sp in (cfg.get('observations') or {}).items():
             if isinstance(_sp, dict):
                 _only_known('observation %r' % _n, _sp, _OBS_KEYS, path)

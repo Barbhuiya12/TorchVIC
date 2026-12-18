@@ -64,7 +64,7 @@ def _global(tmp_path, window):
     base = _paths.relocated_global(_paths.STEHE_IMAGE_GLOBAL,
                                    set_options={'SNOW_BAND': 'FALSE'})
     out = []
-    for ln in open(base).read().splitlines():
+    for ln in open(base, encoding='utf-8').read().splitlines():
         k = ln.split()[0] if ln.split() else ''
         if k in ('ENDYEAR', 'ENDMONTH', 'ENDDAY', 'NRECS'):
             continue
@@ -79,7 +79,7 @@ def _global(tmp_path, window):
         out.append(ln)
     out += window
     p = str(tmp_path / 'daily.global')
-    open(p, 'w').write('\n'.join(out) + '\n')
+    open(p, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
     return p
 
 

@@ -48,13 +48,13 @@ def _setup(tmp_path, zero_cell=None):
             ds['run_cell'][zero_cell] = 0
     res = tmp_path / 'res'
     res.mkdir()
-    txt = open(GLOBAL).read()
+    txt = open(GLOBAL, encoding='utf-8').read()
     txt = txt.replace('${VIC_SAMPLE_DATA}', SD)
     txt = txt.replace('${VIC_SAMPLE_RESULTS}', str(res))
     txt = re.sub(r'(?m)^PARAMETERS\s+\S+', 'PARAMETERS ' + p, txt)
     txt = re.sub(r'(?m)^ENDDAY\s+\d+', 'ENDDAY 3', txt)
     g = str(tmp_path / 'global.txt')
-    with open(g, 'w') as fh:
+    with open(g, 'w', encoding='utf-8') as fh:
         fh.write(txt)
     return g
 
@@ -77,23 +77,22 @@ def _cells_with_data(out):
     return int(np.isfinite(a[0]).sum())
 
 
-def test_run_cell_that_differs_from_the_mask_is_refused_by_the_single_run(
+def test_run_cell_subset_of_the_mask_runs_its_cells_in_the_single_run(
         tmp_path):
-    g = _setup(tmp_path, zero_cell=(0, 0))
-    with pytest.raises(ValueError, match='selects 14 cells with run_cell '
-                                         'and the domain mask selects 15'):
-        _run(g, str(tmp_path / 'out'))
-
-
-def test_run_cell_that_differs_from_the_mask_is_refused_when_sharded(
-        tmp_path):
+    # as VIC (get_global_domain.c:70-78): the run_cell set is run
     g = _setup(tmp_path, zero_cell=(0, 0))
     out = str(tmp_path / 'out')
-    with pytest.raises(ValueError, match='selects 14 cells with run_cell '
-                                         'and the domain mask selects 15'):
-        _run(g, out, gpus=2)
-    # nothing was run: no history file holds the mask's cells
-    assert not [f for f in os.listdir(out) if f.endswith('.nc')]
+    assert _run(g, out) == 0
+    assert _cells_with_data(out) == 14
+
+
+def test_run_cell_subset_of_the_mask_runs_its_cells_when_sharded(
+        tmp_path):
+    # the shards cut the run_cell set, as the single run runs it
+    g = _setup(tmp_path, zero_cell=(0, 0))
+    out = str(tmp_path / 'out')
+    assert _run(g, out, gpus=2) == 0
+    assert _cells_with_data(out) == 14
 
 
 def test_run_cell_equal_to_the_mask_runs_every_cell_when_sharded(tmp_path):

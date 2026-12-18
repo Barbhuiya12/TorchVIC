@@ -230,7 +230,7 @@ def test_history_files_split_and_are_named_as_vics():
 def _gp(tmp_path, text):
     from torchvic.io.global_param import GlobalParam
     p = os.path.join(str(tmp_path), 'g.txt')
-    open(p, 'w').write(text)
+    open(p, 'w', encoding='utf-8').write(text)
     return GlobalParam(p)
 
 
@@ -334,7 +334,7 @@ def test_outvar_inventory_is_current():
         pytest.skip('no pristine VIC 5.1.0 tree')
     ex = _script('extract_vic_outvars')
     now = ex.extract(VIC51_TREE)['variables']
-    shipped = json.load(open(H.OUTVAR_INVENTORY))['variables']
+    shipped = json.load(open(H.OUTVAR_INVENTORY, encoding='utf-8'))['variables']
     assert now == shipped
     for name, v in shipped.items():
         assert v['default_agg'] == H.default_agg(name), name
@@ -414,7 +414,7 @@ def _vic_global(src, tmp, subs, output):
     os.makedirs(res, exist_ok=True)
     os.makedirs(logs, exist_ok=True)
     subs, lines, seen = dict(subs), [], set()
-    for ln in open(src).read().splitlines():
+    for ln in open(src, encoding='utf-8').read().splitlines():
         key = ln.split()[0].upper() if ln.split() else ''
         if key in DROP:
             continue
@@ -425,7 +425,7 @@ def _vic_global(src, tmp, subs, output):
     lines += ['%s %s' % (k, v) for k, v in subs.items() if k not in seen]
     lines += ['RESULT_DIR %s' % res, 'LOG_DIR %s/' % logs] + list(output)
     gf = os.path.join(tmp, 'global.txt')
-    open(gf, 'w').write('\n'.join(lines) + '\n')
+    open(gf, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     return gf, res
 
 
@@ -666,7 +666,7 @@ def _write_subdaily_forcing(gf, out, start, ndays, device):
                                 calendar='proleptic_gregorian')
         ds.to_netcdf(os.path.join(fdir, 'forcing.%d.nc' % yr))
     lines = []
-    for ln in open(gf).read().splitlines():
+    for ln in open(gf, encoding='utf-8').read().splitlines():
         key = ln.split()[0].upper() if ln.split() else ''
         if key in ('FORCING1', 'FORCE_TYPE', 'FORCE_STEPS_PER_DAY',
                    'FORCEYEAR', 'FORCEMONTH', 'FORCEDAY'):
@@ -679,7 +679,7 @@ def _write_subdaily_forcing(gf, out, start, ndays, device):
                ('LWDOWN', 'lwdown'), ('VP', 'vp'), ('WIND', 'wind'))]
     # VIC 5's image driver takes the step and the start from the files'
     # time axis and rejects FORCE_STEPS_PER_DAY / FORCEYEAR as unknown
-    open(gf, 'w').write('\n'.join(lines) + '\n')
+    open(gf, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     return gf
 
 
@@ -826,7 +826,7 @@ def test_42d_defaults_are_create_output_list():
     if not os.path.exists(os.path.join(VIC42D_SRC, 'put_data.c')):
         pytest.skip('no pristine VIC 4.2.d source')
     ex = _script('extract_vic42d_outvars')
-    v5 = json.load(open(H.OUTVAR_INVENTORY))
+    v5 = json.load(open(H.OUTVAR_INVENTORY, encoding='utf-8'))
     inv = ex.extract(VIC42D_SRC, v5)
     var = inv['variables']
     assert len(var) == 167 and inv['n_outvar_types'] == 180
@@ -846,7 +846,7 @@ def test_42d_defaults_are_create_output_list():
         'out_data[OUT_AERO_RESIST%s].aggdata[0] = 1/out_data[OUT_AERO_COND'
         '%s].aggdata[0];' % (k, k) for k in ('', '1', '2')]
     assert [tuple(x) for x in inv['alma_output']] == list(H.ALMA_42D)
-    shipped = json.load(open(H.OUTVAR_INVENTORY_42D))
+    shipped = json.load(open(H.OUTVAR_INVENTORY_42D, encoding='utf-8'))
     for k in ('variables', 'aggregation_branches', 'aggregation_overrides',
               'alma_output', 'vs_vic5'):
         assert shipped[k] == inv[k], k
@@ -934,7 +934,7 @@ def test_42d_periods_stamps_and_skipyear_by_hand():
 def _gp_text(tmp_path, text, name='g42.txt'):
     from torchvic.io.global_param import GlobalParam
     p = os.path.join(str(tmp_path), name)
-    open(p, 'w').write(text)
+    open(p, 'w', encoding='utf-8').write(text)
     return GlobalParam(p)
 
 
@@ -1082,7 +1082,7 @@ SNOW_BAND 5 %s/parameters/Stehekin_snowbands.txt
 RESULT_DIR %s
 """ % (starthour, s, s, s, s, s, res)
     gf = os.path.join(tmp, 'global_%s.txt' % name)
-    open(gf, 'w').write(text + output)
+    open(gf, 'w', encoding='utf-8').write(text + output)
     return gf, res
 
 
@@ -1095,7 +1095,7 @@ def _run_42d(gf):
 def _cells_42d(soil):
     """(lat, lon, layer depths [layer, cell]) in the soil file's order --
     the order vicNl runs the cells in."""
-    rows = [ln.split() for ln in open(soil) if ln.strip()
+    rows = [ln.split() for ln in open(soil, encoding='utf-8') if ln.strip()
             and not ln.startswith('#') and ln.split()[0] == '1']
     lat = np.array([float(r[2]) for r in rows])
     lon = np.array([float(r[3]) for r in rows])
@@ -1105,7 +1105,7 @@ def _cells_42d(soil):
 
 def _init_moist_42d(soil):
     """The soil file's init_moist [layer, cell] (mm), in the file's order."""
-    rows = [ln.split() for ln in open(soil) if ln.strip()
+    rows = [ln.split() for ln in open(soil, encoding='utf-8') if ln.strip()
             and not ln.startswith('#') and ln.split()[0] == '1']
     return np.array([[float(r[18 + k]) for r in rows] for k in range(3)])
 
@@ -1350,7 +1350,7 @@ SNOW_BAND 1
         res = os.path.join(str(tmp_path), name)
         os.makedirs(res)
         gf = os.path.join(str(tmp_path), name + '.txt')
-        open(gf, 'w').write(base + 'RESULT_DIR %s\n' % res + sec
+        open(gf, 'w', encoding='utf-8').write(base + 'RESULT_DIR %s\n' % res + sec
                             + _outfiles_42d([('fluxes', names)]))
         _run_42d(gf)
         runs[name] = (gf, res)
@@ -1367,7 +1367,7 @@ SNOW_BAND 1
         for p in paths:
             assert filecmp.cmp(p, os.path.join(res, os.path.basename(p)),
                                shallow=False), (name, p)
-    first = open(paths[0]).readline().split('\t')[:3]
+    first = open(paths[0], encoding='utf-8').readline().split('\t')[:3]
     skipped = open(os.path.join(runs['skip1'][1],
                                 os.path.basename(paths[0]))).readlines()
     assert open(os.path.join(runs['skip1'][1], os.path.basename(
@@ -1426,7 +1426,7 @@ def test_vic_gpu_stehekin_in_the_42d_convention(stehekin_steps_42d):
         # the water-balance run does not form OUT_LATENT: out_vars)
         assert any('OUT_LATENT' in m and 'nan' in m for m in said)
         for p in paths:
-            a = open(p).read().splitlines()
+            a = open(p, encoding='utf-8').read().splitlines()
             b = open(os.path.join(res, os.path.basename(p))).read() \
                 .splitlines()
             assert len(a) == len(b)
@@ -1560,7 +1560,7 @@ def test_cli_run_writes_the_42d_files(stehekin_steps_42d):
     gf, res = _stehekin_global_42d(tmp, 'vic', output)
     _run_42d(gf)
     study = os.path.join(tmp, 'study.yaml')
-    open(study, 'w').write('case:\n  global_param: %s\n  device: cpu\n'
+    open(study, 'w', encoding='utf-8').write('case:\n  global_param: %s\n  device: cpu\n'
                            '  no_energy: true\n' % STEHE_IMAGE_GLOBAL)
     env = dict(os.environ, CUDA_VISIBLE_DEVICES='', OMP_NUM_THREADS='4',
                test_data_dir=os.path.dirname(os.path.dirname(
@@ -1574,8 +1574,8 @@ def test_cli_run_writes_the_42d_files(stehekin_steps_42d):
     names = sorted(f for f in os.listdir(a) if not f.startswith('.'))
     assert names == sorted(os.listdir(res))
     for f in names:
-        x = open(os.path.join(a, f)).read().splitlines()
-        y = open(os.path.join(res, f)).read().splitlines()
+        x = open(os.path.join(a, f), encoding='utf-8').read().splitlines()
+        y = open(os.path.join(res, f), encoding='utf-8').read().splitlines()
         assert [ln.split('\t')[:3] for ln in x] == \
             [ln.split('\t')[:3] for ln in y]
     b = os.path.join(tmp, 'b')
@@ -1585,7 +1585,7 @@ def test_cli_run_writes_the_42d_files(stehekin_steps_42d):
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     files = sorted(f for f in os.listdir(b) if not f.startswith('.'))
     assert len(files) == 16 and files[0].startswith('fluxes_48.19_-120.')
-    rows = open(os.path.join(b, files[0])).read().splitlines()
+    rows = open(os.path.join(b, files[0]), encoding='utf-8').read().splitlines()
     assert len(rows) == 240
     assert rows[0].split('\t')[:4] == ['1949', '01', '01', '00']
     assert rows[-1].split('\t')[:4] == ['1949', '01', '10', '23']

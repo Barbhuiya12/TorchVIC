@@ -356,10 +356,10 @@ class CropConnector(Connector):
     def _load_params(path):
         import json
         if path.endswith('.json'):
-            with open(path) as fh:
+            with open(path, encoding='utf-8') as fh:
                 return json.load(fh)
         import yaml
-        with open(path) as fh:
+        with open(path, encoding='utf-8') as fh:
             doc = yaml.safe_load(fh)
         if 'CropParameters' in doc:
             raise CouplingError('crop: params file %s is a WOFOST crop '
@@ -662,11 +662,17 @@ class CropConnector(Connector):
             ex['yield'] = z
             if self.htab is not None:
                 ex['crop_height'] = z
+            # the days before the crop starts carry the same series keys as
+            # the later ones (NaN where there is no value), else the joined
+            # series of a run that crosses the start loses those keys
+            ser = dict(ex)
+            for k in ('tagp', 'twso', 'rd', 'tra', 'et0'):
+                ser[k] = z + float('nan')
             return Proposal(connector=self.name, t0=context.t,
                             t1=context.t + dt, state=None, exports=ex,
                             backend=str(dev), info=dict(day=day, snap=None),
                             series={k: v.unsqueeze(0)
-                                    for k, v in ex.items()})
+                                    for k, v in ser.items()})
         r_in = inputs.get('rftra')
         if r_in is not None:
             rftra = torch.as_tensor(r_in, dtype=torch.float64, device=dev)

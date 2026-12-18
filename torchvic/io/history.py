@@ -323,7 +323,7 @@ def outvar_metadata():
     global _META
     if _META is None:
         try:
-            with open(OUTVAR_INVENTORY) as fh:
+            with open(OUTVAR_INVENTORY, encoding='utf-8') as fh:
                 _META = json.load(fh).get('variables', {})
         except (IOError, OSError, ValueError):
             _META = {}
@@ -1514,7 +1514,7 @@ def outvar_metadata_42d():
     global _META42
     if _META42 is None:
         try:
-            with open(OUTVAR_INVENTORY_42D) as fh:
+            with open(OUTVAR_INVENTORY_42D, encoding='utf-8') as fh:
                 _META42 = json.load(fh).get('variables', {})
         except (IOError, OSError, ValueError):
             _META42 = {}
@@ -2288,14 +2288,14 @@ def _guard_42d(result_dir, paths):
     the same names in the same RESULT_DIR. What TorchVIC writes is listed in
     RESULT_DIR/.torchvic_written."""
     man = os.path.join(result_dir, MANIFEST_42D)
-    ours = set(open(man).read().split()) if os.path.exists(man) else set()
+    ours = set(open(man, encoding='utf-8').read().split()) if os.path.exists(man) else set()
     for p in paths:
         if os.path.exists(p) and os.path.basename(p) not in ours:
             raise FileExistsError(
                 '%s exists and was not written by TorchVIC (VIC 4.2.d\'s own '
                 'output?); not overwriting it -- give run --result-dir DIR to '
                 'write TorchVIC\'s files elsewhere' % p)
-    with open(man, 'w') as fh:
+    with open(man, 'w', encoding='utf-8') as fh:
         fh.write('\n'.join(sorted(ours | set(os.path.basename(p)
                                              for p in paths))) + '\n')
 
@@ -2455,7 +2455,7 @@ def read_ascii_42d(path, columns=None):
     {column: float64 array}). Column names come from its PRT_HEADER header
     (`OUT_SOIL_MOIST_0`, ... for a layered variable), or from `columns`."""
     head, rows = None, []
-    with open(path) as fh:
+    with open(path, encoding='utf-8') as fh:
         for line in fh:
             if line.startswith('#'):
                 head = line[1:].split()

@@ -300,7 +300,7 @@ def _banded_global(tmp_path):
     """The Stehekin global file with SNOW_BAND TRUE: five elevation bands
     per cell, so the case runs 64 columns on the domain's 16 cells."""
     import re
-    txt = open(STEHE).read()
+    txt = open(STEHE, encoding='utf-8').read()
     txt, n = re.subn(r'(?m)^SNOW_BAND\s+\S+', 'SNOW_BAND TRUE', txt)
     assert n == 1
     g = tmp_path / 'global_bands.txt'

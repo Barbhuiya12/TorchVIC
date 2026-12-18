@@ -45,7 +45,7 @@ def run_dir(case):
 def read_csv(case):
     """The reference crop csv: {tile code: {column: np.array}}, tile codes sorted."""
     f = glob.glob(f"{run_dir(case)}/VIC_output/vic_crop_daily*")[0]
-    with open(f) as fh:
+    with open(f, encoding='utf-8') as fh:
         rows = list(csv.reader(fh))
     H = {h: i for i, h in enumerate(rows[0])}
     by = defaultdict(list)
@@ -60,7 +60,7 @@ def read_csv(case):
 def read_fluxes(case):
     f = glob.glob(f"{run_dir(case)}/VIC_output/fluxes_crop_*")[0]
     names, rows = None, []
-    with open(f) as fh:
+    with open(f, encoding='utf-8') as fh:
         for ln in fh:
             if ln.startswith('# YEAR'):
                 names = ln[1:].split()
@@ -72,14 +72,14 @@ def read_fluxes(case):
 
 def soil_inputs(case):
     soil = _control(case)['SOIL'][0]
-    t = open(soil).read().split()
+    t = open(soil, encoding='utf-8').read().split()
     f = lambda a, b: [float(x) for x in t[a:b]]
     return dict(thickness=f(78, 95), quartz=f(114, 131), clay=f(273, 290))
 
 
 def _control(case):
     d = {}
-    for ln in open(os.path.join(run_dir(case), 'vic_control.txt')):
+    for ln in open(os.path.join(run_dir(case), 'vic_control.txt'), encoding='utf-8'):
         s = ln.split('#')[0].split()
         if len(s) >= 2:
             d.setdefault(s[0], s[1:])
@@ -308,7 +308,7 @@ def main(argv):
             res[case] = dict(error=f'{type(e).__name__}: {e}')
         print(case, json.dumps(res[case], default=float), flush=True)
     if a.out:
-        with open(os.path.join(a.out, 'l3_stats.json'), 'w') as fh:
+        with open(os.path.join(a.out, 'l3_stats.json'), 'w', encoding='utf-8') as fh:
             json.dump(res, fh, indent=1, default=float)
 
 

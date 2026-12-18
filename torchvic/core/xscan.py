@@ -296,7 +296,7 @@ def _kernel(kind, *key):
     path = os.path.join(d, "xscan_%s_%s.py" % (kind, h))
     if not os.path.exists(path):
         tmp = "%s.%d" % (path, os.getpid())
-        with open(tmp, "w") as fh:
+        with open(tmp, "w", encoding='utf-8') as fh:
             fh.write(src)
         os.replace(tmp, path)
     name = "torchvic_xscan_%s_%s" % (kind, h)

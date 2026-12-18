@@ -142,7 +142,7 @@ def write_asc(path, a, dx, nodata=-9999, digits=None):
     a = np.asarray(a, dtype=np.float64)
     ny, nx = a.shape
     import pandas as pd
-    with open(path, 'w') as f:
+    with open(path, 'w', encoding='utf-8') as f:
         f.write('ncols %d\nnrows %d\nxllcorner 0.0\nyllcorner 0.0\n'
                 'cellsize %.17g\nNODATA_value %d\n' % (nx, ny, dx, nodata))
         pd.DataFrame(a).to_csv(f, sep=' ', header=False, index=False,
@@ -152,7 +152,7 @@ def write_asc(path, a, dx, nodata=-9999, digits=None):
 
 def read_asc(path):
     import pandas as pd
-    with open(path) as f:
+    with open(path, encoding='utf-8') as f:
         hdr = {}
         for _ in range(6):
             k, v = f.readline().split()
@@ -197,7 +197,7 @@ _MASS_COLS = ['Time', 'Tstep', 'MinTstep', 'NumTsteps', 'Area', 'Vol', 'Qin',
 
 def read_mass(path):
     """The `.mass` record as {column: array}."""
-    lines = Path(path).read_text().splitlines()
+    lines = Path(path).read_text(encoding='utf-8').splitlines()
     rows = []
     for ln in lines[1:]:
         p = ln.split()
@@ -286,7 +286,7 @@ def vic_pairs(meta, vic_lon, vic_lat, dvic=0.0625):
 
 
 def write_pairs_csv(path, pairs):
-    with open(path, 'w') as f:
+    with open(path, 'w', encoding='utf-8') as f:
         f.write('source,target,fraction\n')
         for s, t, fr in zip(*pairs):
             f.write('%d,%d,%.17g\n' % (s, t, fr))
@@ -321,7 +321,7 @@ def run_lisflood(workdir, dem_path, ny, nx, dx, T, solver, depth0,
         L = (ny if edge in 'EW' else nx) * dx
         bci.append('%s 0 %.17g FREE %.17g' % (edge, L, slope))
     if bci:
-        (wd / 'case.bci').write_text('\n'.join(bci) + '\n')
+        (wd / 'case.bci').write_text('\n'.join(bci) + '\n', encoding='utf-8')
         par.append('bcifile case.bci')
     if rain_mm is not None:
         write_rain_nc(wd / 'rain.nc', rain_mm, rain_times_h, dx)
@@ -332,7 +332,7 @@ def run_lisflood(workdir, dem_path, ny, nx, dx, T, solver, depth0,
     if velocity:
         par.append('voutput')
     par += list(extra)
-    (wd / 'case.par').write_text('\n'.join(par) + '\n')
+    (wd / 'case.par').write_text('\n'.join(par) + '\n', encoding='utf-8')
     env = dict(os.environ)
     env['LD_LIBRARY_PATH'] = NETCDF_LIB + ':' + env.get('LD_LIBRARY_PATH', '')
     t0 = time.time()

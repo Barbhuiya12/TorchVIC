@@ -47,7 +47,7 @@ def _worker(spec, i, tmp):
         with open(os.path.join(tmp, 'res_%d.pkl' % i), 'wb') as fh:
             pickle.dump(res, fh)
     except BaseException:                                # noqa: BLE001
-        with open(err, 'w') as fh:
+        with open(err, 'w', encoding='utf-8') as fh:
             fh.write(traceback.format_exc())
         raise
 
@@ -144,13 +144,14 @@ def run_sharded(args, log=print):
     if conv == 'vic4.2d' or ogp is not None:
         raise SystemExit('--gpus: the VIC 4.2.d history convention is not '
                          'sharded')
-    # The shards' domains are cut pieces of the mask's active set, so the
-    # parameter file's run_cell can be compared with that set only here, on
-    # the whole domain, as the single run's ImageParams does: a file that
-    # selects other cells than the mask is refused, not run on the mask's.
+    # The shards' domains are cut pieces of the whole domain's active set,
+    # which is the parameter file's run_cell set as in the single run (VIC,
+    # get_global_domain.c:70-78); check_run_cell refuses a run_cell that the
+    # domain cannot take (a cell outside the mask), once, on the whole domain.
     check_run_cell(_case._fix_path(gp.params_file, log),
                    ImageDomain(_case._fix_path(gp.domain_file, log),
-                               names=gp.domain_vars))
+                               names=gp.domain_vars,
+                               params=_case._fix_path(gp.params_file, log)))
     n = int(args.gpus)
     streams = [] if args.no_history else history.parse_streams(gp, log=log)
     result_dir = None
@@ -184,7 +185,7 @@ def run_sharded(args, log=print):
             msg = []
             for i in bad:
                 f = os.path.join(tmp, 'err_%d.txt' % i)
-                msg.append('shard %d: %s' % (i, open(f).read() if
+                msg.append('shard %d: %s' % (i, open(f, encoding='utf-8').read() if
                                              os.path.exists(f)
                                              else 'exit %s' % procs[i]
                                              .exitcode))

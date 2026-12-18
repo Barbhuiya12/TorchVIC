@@ -125,7 +125,12 @@ axis is a CF time coordinate (`hours since ...`); records must be
 contiguous and equally spaced, and a file whose dates repeat or jump is
 refused. Only the active cells and the run's time window are read, in
 blocks, with the next block read on a background thread while the current
-one computes.
+one computes. The files of a prefix are selected by the year that follows the
+prefix (`YYYY`, `YYYYMM`, `YYYYMMDD`, `YYYY-MM` or `YYYY_MM`, so digits in the
+prefix itself are not taken for a year); a list of years that matches no file is
+an `IOError`. A daily forcing with a missing day, or out-of-order or repeated
+records, is refused instead of being re-dated. A `NOLEAP` or `360_day` forcing
+calendar loads and runs on its own dates.
 
 The variable names are yours. The global file's `FORCE_TYPE` lines say
 which variable is which:

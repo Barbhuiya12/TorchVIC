@@ -37,7 +37,7 @@ Every variable is aggregated and written as `OUTFILE`/`OUTVAR` asks (see the his
 | OUT_DENSITY | kg m-3 |  | AVG | exact | `density` |
 | OUT_DISCHARGE | m3 s-1 |  | AVG | exact | `discharge_rvic`; zero with no RVIC extension |
 | OUT_ENERGY_ERROR | W m-2 |  | AVG | exact | `eb_energy_error | energy_error_missing`; MISSING (-99999) with FULL_ENERGY FALSE; default: the surface solver's residual; `--energy-error vic` / `energy_error='vic'`: put_data.c:538-552 from the reported rows |
-| OUT_EVAP | mm |  | SUM | exact | `et` |
+| OUT_EVAP | mm |  | SUM | exact | `et`; on a step where the bottom layer's baseflow sum is negative, `et` is lowered by that amount (as the layer's evaporation is reduced), which also enters OUT_WATER_ERROR |
 | OUT_EVAP_BARE | mm |  | SUM | exact | `evap_bare` |
 | OUT_EVAP_CANOP | mm |  | SUM | exact | `evap_canop` |
 | OUT_FCANOPY | 1 |  | AVG | exact | `fcanopy` |

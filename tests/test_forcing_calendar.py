@@ -303,7 +303,7 @@ def test_a_state_file_on_a_noleap_run_is_refused_by_name(stehekin, tmp_path,
 def _global_with(work, name, opts, daily, **extra):
     """`_gaps._global` plus keys the Stehekin global file does not carry."""
     p = _gaps._global(work, name, opts, daily)
-    with open(p, 'a') as fh:
+    with open(p, 'a', encoding='utf-8') as fh:
         for k, v in extra.items():
             fh.write('%s %s\n' % (k, v))
     return p
@@ -533,13 +533,13 @@ def test_a_streamed_noleap_run_is_the_gregorian_run_on_the_same_days(
 def _with_nrecs(path, nrecs):
     """The global file with NRECS in place of its end date."""
     out = []
-    for ln in open(path).read().splitlines():
+    for ln in open(path, encoding='utf-8').read().splitlines():
         k = ln.split()[0] if ln.split() else ''
         if k in ('ENDYEAR', 'ENDMONTH', 'ENDDAY', 'NRECS'):
             continue
         out.append(ln)
     out.append('NRECS %d' % nrecs)
-    with open(path, 'w') as fh:
+    with open(path, 'w', encoding='utf-8') as fh:
         fh.write('\n'.join(out) + '\n')
 
 

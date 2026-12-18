@@ -191,7 +191,7 @@ def _csv_sowings(case, code_prefix):
     if not f:
         pytest.skip("reference crop csv not present")
     out, last = {}, {}
-    for x in csv.DictReader(open(f[0])):
+    for x in csv.DictReader(open(f[0], encoding='utf-8')):
         k, nm = int(x["CroppingSyst_code"]), x["Crop_name"]
         if last.get(k) != nm and nm != "NOCROP":
             out.setdefault(k, []).append((int(x["Year"]), x["Crop_code"]))

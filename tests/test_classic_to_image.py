@@ -207,7 +207,7 @@ def test_global_file_gives_the_same_files(converted, tmp_path):
     if not os.path.exists(src):
         pytest.skip('VIC 5.1.0 system-test global file not present')
     g = tmp_path / 'global.txt'
-    g.write_text(open(src).read().replace('$test_data_dir', _paths.SAMPLES))
+    g.write_text(open(src, encoding='utf-8').read().replace('$test_data_dir', _paths.SAMPLES))
     out = str(tmp_path / 'p.nc')
     convert(global_param=str(g), grid=DOMAIN, out_params=out,
             log=lambda *a: None)
@@ -228,7 +228,7 @@ def test_vic_runs_the_converted_file_as_the_official_one(converted_sample,
         d = tmp_path / name
         d.mkdir()
         lines = []
-        for ln in open(src).read().replace('$test_data_dir',
+        for ln in open(src, encoding='utf-8').read().replace('$test_data_dir',
                                            _paths.SAMPLES).splitlines():
             key = ln.split()[0] if ln.split() else ''
             if key.startswith('STATE') or key == 'ROUT_PARAM':

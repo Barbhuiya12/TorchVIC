@@ -208,7 +208,7 @@ _EAGER_OPS_ASM = ('log1p',)
 
 #: bumped whenever a lowering or an eager fallback set up here changes: it
 #: is part of the compile cache keys (_CacheSalt), which cannot see them
-_LOWERING_REV = 'asm2'
+_LOWERING_REV = 'asm3'
 
 #: sums over one short dimension as eager's addition tree, fused
 #: (core.xsum); TORCHVIC_XSUM=0 keeps every sum eager's kernel
@@ -480,6 +480,27 @@ except ImportError:     # pragma: no cover
     _Pass = object
 
 
+def _eager_ops_state():
+    """Which of the eager-kernel ops still have an inductor decomposition
+    (none once setup has run), as a short digest. Both caches key a compiled
+    region on the graph AOTAutograd traced, and that graph already holds
+    whatever decomposed at trace time: a region compiled where lerp was
+    decomposed (a process that compiled before the pops, or an older release
+    with another op list) is the same dynamo graph under the same salt, so a
+    warm cache handed it back with lerp as where/mul/add in a Triton kernel,
+    which differs from eager's lerp kernel in the last bit. The digest makes
+    that state part of the key."""
+    import hashlib
+    import torch._inductor.decomposition as idec
+    left = []
+    for name in _EAGER_OPS + (_EAGER_OPS_ASM if FP_MODE != 'legacy' else ()):
+        pkt = getattr(torch.ops.aten, name, None)
+        for ov in (pkt.overloads() if pkt is not None else ()):
+            if getattr(pkt, ov) in idec.decompositions:
+                left.append('%s.%s' % (name, ov))
+    return hashlib.sha1(' '.join(left).encode()).hexdigest()[:8]
+
+
 class _CacheSalt(_Pass):
     """A no-op post-grad pass whose uuid enters inductor's FX graph and
     AOTAutograd cache keys: graphs lowered with _split_flag_reductions are
@@ -489,8 +510,8 @@ class _CacheSalt(_Pass):
         return None
 
     def uuid(self):
-        return 'torchvic-flag-split-%d-%s-%s' % (FLAG_SPLIT, FP_MODE,
-                                                 _LOWERING_REV)
+        return 'torchvic-flag-split-%d-%s-%s-%s' % (
+            FLAG_SPLIT, FP_MODE, _LOWERING_REV, _eager_ops_state())
 
 
 def _split_flag_reductions():
@@ -571,7 +592,7 @@ def _compile_caches():
 
     def torch_key():
         try:
-            with open(path) as fh:
+            with open(path, encoding='utf-8') as fh:
                 rec = json.load(fh)
             if rec.get('stamp') == stamp:
                 return bytes.fromhex(rec['key'])
@@ -581,7 +602,7 @@ def _compile_caches():
         try:
             os.makedirs(d, exist_ok=True)
             tmp = '%s.%d' % (path, os.getpid())
-            with open(tmp, 'w') as fh:
+            with open(tmp, 'w', encoding='utf-8') as fh:
                 json.dump(dict(stamp=stamp, key=key.hex()), fh)
             os.replace(tmp, path)
         except OSError:

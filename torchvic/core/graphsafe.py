@@ -218,7 +218,7 @@ def capture_ops():
             by = collections.Counter()
             for (k_, o_), n_ in capture_ops.count.items():
                 by[k_] += n_
-            with open(CAPTURE_OPS, 'w') as fh:
+            with open(CAPTURE_OPS, 'w', encoding='utf-8') as fh:
                 for k_, n_ in by.most_common():
                     ops = collections.Counter(
                         {o_: n2 for (kk, o_), n2 in capture_ops.count.items()

@@ -97,7 +97,7 @@ def test_l2_nitrogen_through_the_connector(case):
     import csv
     import glob
     f = glob.glob(f"{N_RUNS}/Liu_Linux_{case}_*/VIC_output/vic_crop_daily*")[0]
-    data = list(csv.reader(open(f)))
+    data = list(csv.reader(open(f, encoding='utf-8')))
     H = {h: i for i, h in enumerate(data[0])}
     by = {}
     for r in data[1:]:

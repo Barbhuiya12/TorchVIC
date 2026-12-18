@@ -533,7 +533,7 @@ def _l2_case(case, device="cpu", lwp=None, runs=None, trace=None):
     f = glob.glob(f"{runs or L2_RUNS}/Liu_Linux_{case}_*/VIC_output/vic_crop_daily*")
     if not f:
         pytest.skip(f"reference crop csv of {case} not present")
-    rows = list(csv.reader(open(f[0])))
+    rows = list(csv.reader(open(f[0], encoding='utf-8')))
     H = {h: i for i, h in enumerate(rows[0])}
     data = defaultdict(list)
     for r in rows[1:]:
@@ -542,7 +542,7 @@ def _l2_case(case, device="cpu", lwp=None, runs=None, trace=None):
     names = sorted({r[H["Crop_name"]] for r in rows[1:]} - {"NOCROP"})
     tab = rdr.crop_table([f"{SIM}/Database/Crop/name/{c}.crp" for c in names], device=device)
     PPc, GPc = ph.phenology_params(tab, device=device), dl.growth_params(tab, device=device)
-    soil = open(glob.glob(f"{SIM}/Database/Soil/soil_param_id_{case}_*")[0]).read().split()
+    soil = open(glob.glob(f"{SIM}/Database/Soil/soil_param_id_{case}_*")[0], encoding='utf-8').read().split()
     thick = torch.tensor([float(x) for x in soil[78:95]], dtype=torch.float64, device=device)
     sx = _saxton([float(x) for x in soil[114:131]], [float(x) for x in soil[273:290]], thick)
     TPc = up.transpiration_params(tab)
@@ -563,7 +563,7 @@ def _l2_case(case, device="cpu", lwp=None, runs=None, trace=None):
     dump = {}
     dpath = os.path.join(os.path.dirname(f[0]), "i6_dump.txt")
     if os.path.exists(dpath):
-        for line in open(dpath):
+        for line in open(dpath, encoding='utf-8'):
             a = line.split()
             dump[(int(a[0]), int(a[1]), a[2])] = [float.fromhex(x) for x in a[3:]]
     year = col("Year", int)
