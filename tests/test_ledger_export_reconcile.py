@@ -11,6 +11,8 @@ declared (a wrong area, an export rescaled after the balance was built) makes
 water through the connection and R_c stays zero, so each module's sent and
 received amounts are held to its own declared terms.
 """
+import dataclasses
+
 import pytest
 
 torch = pytest.importorskip('torch')
@@ -140,3 +142,42 @@ def test_a_tenth_of_a_percent_is_seen_on_a_domain_size_run():
     row, pr = led.check_coupled(0.0, 86400.0, rows, tr, 0.0)
     assert abs(row['residual']) <= row['tolerance']   # R_c cannot see it
     assert not row['ok'] and any('up' in x and 'Q_out' in x for x in pr)
+
+
+def test_read_only_flux_is_not_held_to_the_senders_q_out():
+    """Water a consumer only reads (a crop model reading VIC's transpiration,
+    which VIC books as ET) is not a Q_out of the sender; the same legs
+    without the flag are a violation."""
+    led = Ledger()
+    up = Balance(ET=20.0, Q_out=1.0, dS=-21.0, scale=60.0)
+    for ro in (True, False):
+        tr = [_leg('up', 'down', 'sent', 20.0),
+              _leg('up', 'down', 'delivered', 20.0)]
+        for x in tr:
+            if ro:
+                x['read_only'] = True
+        rows = _rows(led, dict(up=up))
+        pr = led._reconcile_connections(rows, tr)
+        assert bool(pr) == (not ro), pr
+
+
+class Reader(TwoStoreConnector):
+    """Same books as the two-store module, its input marked read only."""
+
+    def __init__(self, **k):
+        super().__init__(**k)
+        self.inputs = tuple(dataclasses.replace(v, read_only=True)
+                            for v in self.inputs)
+
+
+registry.register('reader_r004', lambda **k: Reader(**k), 'test',
+                  replace=True)
+
+
+def test_runtime_passes_a_doubled_export_into_a_read_only_input():
+    cfg = _cfg('doubler_r004')
+    cfg['modules']['down']['connector'] = 'reader_r004'
+    m = TorchVIC.from_dict(cfg).initialize()
+    m.run()
+    assert all(r['ok'] for r in m.ledger.balances)
+    assert any(x.get('read_only') for x in m.ledger.transfers)
