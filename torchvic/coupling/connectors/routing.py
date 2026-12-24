@@ -376,6 +376,12 @@ class RoutingConnector(Connector):
         self._snapshot()
         got = None
         extra = {}
+        # the router's withdrawn / injected are cumulative counters; the step
+        # is run on zeroed counters (in place: a captured graph holds them)
+        # so its own volumes are read exactly, then added back
+        cum_w, cum_i = r.withdrawn.clone(), r.injected.clone()
+        r.withdrawn.zero_()
+        r.injected.zero_()
         try:
             if self.res_conn is not None and self.qual_conn is not None:
                 q, got, extra = self.qual_conn.run(self, infl, req, inj,
@@ -395,8 +401,21 @@ class RoutingConnector(Connector):
         except Exception as e:                           # noqa: BLE001
             raise ComputeError('%s: routing step failed: %s: %s'
                                % (self.name, type(e).__name__, e)) from e
+        finally:
+            step_w, step_i = r.withdrawn.clone(), r.injected.clone()
+            r.withdrawn.copy_(cum_w + step_w)
+            r.injected.copy_(cum_i + step_i)
         tot = self._totals()
         d = tot - self._tot
+        # the step's own withdrawn / injected volumes, not differences of
+        # the cumulative counters (which cannot resolve an increment below
+        # their ulp once a long run has moved 1e10 m3 or more)
+        dams = getattr(getattr(self.res_conn, 'engine', None), 'site', None)
+        zero = torch.zeros((), dtype=dty, device=dev)
+        d = torch.stack([
+            d[0], d[1], step_w.sum(), step_i.sum(),
+            zero if dams is None else step_w.index_select(0, dams).sum(),
+            zero if dams is None else step_i.index_select(0, dams).sum()])
         # the step's own discharge volume, not a difference of the router's
         # cumulative `out` (which cannot resolve an increment below its ulp)
         d_out = q.index_select(0, self.outlet_idx).sum() * r.dt
