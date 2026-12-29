@@ -475,6 +475,8 @@ class Runtime(object):
                     tr['amount'] = self.mapper.volume(v, si.grid,
                                                       si.units).sum()
                     tr['leg'] = 'delivered'
+                    if si.read_only:
+                        tr['read_only'] = True
                     delivered.append(tr)
             inputs[inp] = v if inp not in inputs else inputs[inp] + v
         return inputs, delivered
@@ -612,6 +614,9 @@ class Runtime(object):
                     tr['amount'] = self.mapper.volume(
                         pr.exports[var], so.grid, so.units).sum()
                     tr['leg'] = 'sent'
+                    q, inp = dst.split('.')
+                    if self.connectors[q].info().input(inp).read_only:
+                        tr['read_only'] = True
                     transfers.append(tr)
                     self._push(staged, (src, dst), buf, pr, var)
             pend = [(m, p.t0, p.t1, p.balance) for m, p in proposals.items()
@@ -1163,6 +1168,8 @@ class DayCoupler(object):
                                             internal=True)
                     tr['amount'] = vol
                     tr['leg'] = leg
+                    if si.read_only:
+                        tr['read_only'] = True
                     self.transfers.append(tr)
         return vin
 

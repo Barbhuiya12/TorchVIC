@@ -94,7 +94,7 @@ runtime calls, in this order:
 | `name`, `version` | the runtime sets `name` to the module's name in the configuration |
 | `enabled` | from the configuration (`enabled: false` lists it without running it) |
 | `dependencies` | modules it needs; a missing one is refused at construction |
-| `inputs`, `outputs` | `VarSpec(name, units, dims, dtype, kind, grid, description)`; `kind` is `flux` (an amount over the interval, ledgered, buffered) or `state` (a value at the interval end, sampled) |
+| `inputs`, `outputs` | `VarSpec(name, units, dims, dtype, kind, grid, description, read_only)`; `kind` is `flux` (an amount over the interval, ledgered, buffered) or `state` (a value at the interval end, sampled); `read_only=True` on a flux input marks water the consumer only reads and another module already books (the crop connector's `transp` and `pet`, VIC's ET): the ledger measures it but does not require the sender to book it as `Q_out` |
 | `grids()` | `GridSpec(name, n, area)` (area in m2 per element; needed to turn depths into volumes) |
 | `interval_s` | exchange interval in seconds (0: set in `initialize`) |
 | `owned_state` | stores this connector alone writes; two modules that write one store are refused |

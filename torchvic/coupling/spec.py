@@ -70,6 +70,11 @@ class VarSpec:
                   shorter -- conservative in total);
           'state' a value at the end of the interval (sampled, never
                   summed; not part of the water ledger).
+    read_only: an input only (a flux input): water another module already
+          books (VIC's transpiration read by a crop model that keeps no
+          water of its own). The runtime still measures it on both legs, but
+          the per-module reconciliation does not ask the sender to book it
+          as Q_out or the receiver as I_ext.
     dims: names of the dimensions, the first being the grid's ('cell',
           'reach', ...); `grid` names the GridSpec it lives on.
     """
@@ -80,6 +85,7 @@ class VarSpec:
     kind: str = 'flux'
     grid: str = ''
     description: str = ''
+    read_only: bool = False
 
     def __post_init__(self):
         if self.kind not in ('flux', 'state'):

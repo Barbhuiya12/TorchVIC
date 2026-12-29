@@ -298,7 +298,9 @@ class Ledger(object):
         or lost through the connection."""
         sent, got = {}, {}
         for x in transfers:
-            if not x['internal']:
+            # an input that only reads water booked elsewhere (read_only)
+            # is not water the sender must book as Q_out
+            if not x['internal'] or x.get('read_only'):
                 continue
             if x.get('leg') == 'sent':
                 sent[x['source']] = sent.get(x['source'], 0.0) + x['amount']

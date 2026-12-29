@@ -75,6 +75,8 @@ The engine's leaf cohorts are updated in place by Wofost72, so `compute`
 swaps references: the accepted engine keeps a clone of the three cohort
 arrays, the proposal holds the advanced ones, `commit` swaps them in.
 """
+import dataclasses
+
 import numpy as np
 import torch
 
@@ -239,9 +241,9 @@ class CropConnector(Connector):
         self.outputs = tuple(outs)
         self.inputs = (
             VarSpec('transp', 'mm', ('cell',), kind='flux', grid=GRID,
-                    description='VIC transpiration over the day'),
+                    read_only=True, description='VIC transpiration over the day'),
             VarSpec('pet', 'mm', ('cell',), kind='flux', grid=GRID,
-                    description='VIC potential evaporation over the day'),
+                    read_only=True, description='VIC potential evaporation over the day'),
             VarSpec('soil_moisture', 'mm', ('cell', 'layer'), kind='state',
                     grid=GRID, description='VIC layer moisture: RFTRA = '
                     'WOFOST RFWS over the root zone (rftra_soil)'),
@@ -464,8 +466,10 @@ class CropConnector(Connector):
               ('cell', 'layer')),
             i('soil_temperature', 'C', 'state', 'VIC layer temperature at '
               'the start of the day (nitrogen only)', ('cell', 'layer')),
-            i('pet', 'mm', 'flux', 'VIC potential evaporation of the day: '
-              'the reference ET when the weather arrays hold no et_ref'))
+            dataclasses.replace(
+                i('pet', 'mm', 'flux', 'VIC potential evaporation of the '
+                  'day: the reference ET when the weather arrays hold no '
+                  'et_ref'), read_only=True))
 
     def _cs_tiles(self):
         if self.cs is not None:
