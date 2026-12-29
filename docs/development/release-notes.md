@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.4.12 (2026-12-28)
+
+A fix release of three coupling corrections found while re-running the coupled cases of 0.4.11. Model outputs are bit-identical to 0.4.11; the changes concern the water books of the ledger and loading an older reservoir state.
+
+- The routing connector books each step's withdrawn and injected water from the step itself, not from differences of the router's cumulative counters, whose rounding exceeded the connection allowance once they held about 1e10 m3 or more.
+- The per-connection reconciliation of the ledger no longer rejects a VIC to crop coupling at step 0: the crop's `transp` and `pet` inputs are marked `read_only` (VarSpec), water VIC already books as ET, so VIC is not asked to book it as Q_out.
+- A reservoir state saved by 0.4.10 (no `n_years_dem`) loads through the reservoir connector; the demand climatology takes the weight `n_years`, the one weight both climatologies were learned with in 0.4.10.
+
 ## 0.4.11 (2026-12-15)
 
 A fix release: 93 fixes found by an audit of 0.4.10, most of them refusals of input that used to run silently wrong, plus corrections in the coupling runtime, flood, crop and ensemble code. The VIC 5.1.0 core and VIC-WUR in `exact` mode are unchanged apart from the items under "Changes to results"; every other output is bit-identical to 0.4.10.
