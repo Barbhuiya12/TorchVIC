@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A reservoir state saved by 0.4.10 (no `n_years_dem`) loads through the reservoir connector; the demand climatology takes the weight `n_years`, the one weight both climatologies were learned with in 0.4.10.
+
 ## 0.4.11 (2026-12-15)
 
 A fix release: 93 fixes found by an audit of 0.4.10, most of them refusals of input that used to run silently wrong, plus corrections in the coupling runtime, flood, crop and ensemble code. The VIC 5.1.0 core and VIC-WUR in `exact` mode are unchanged apart from the items under "Changes to results"; every other output is bit-identical to 0.4.10.

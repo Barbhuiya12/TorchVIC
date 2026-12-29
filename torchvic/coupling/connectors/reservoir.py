@@ -325,9 +325,10 @@ class ReservoirConnector(SweepPlugin, Connector):
                             for k in self.engine._STATE}, cal=self._cal)
 
     def load_state(self, blob):
-        for k in self.engine._STATE:
-            getattr(self.engine, k).copy_(blob['engine'][k].to(self.dev))
-        self.engine.settle()
+        # the engine's loader also reads a state saved before the demand
+        # climatology had its own weight (v0.4.10): both were learned with
+        # the one weight n_years
+        self.engine.load_state_dict(blob['engine'])
         self._cal = self._cal_next = blob['cal']
         self.staged = None
 

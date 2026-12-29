@@ -532,6 +532,32 @@ def test_reservoir_connector_load_state_resets_the_month_of_a_learning_dam():
     assert d.connector('reservoir').engine.op_month.tolist() == [7, 3]
 
 
+def test_reservoir_connector_loads_a_state_saved_before_the_demand_weight():
+    """A connector state written by v0.4.10 has no n_years_dem; it loads, and
+    the demand climatology gets the weight of the inflow one (the one weight
+    both were learned with)."""
+    net, gauges, area, table = network(nt=24)
+    dams, rk, cells = reservoir_config(net)
+    learn = {k: v for k, v in rk.items() if not k.endswith('_clim')}
+
+    def build():
+        mods = dict(reservoir=dict(connector='reservoir', dams=dams, **learn))
+        return run_river('cpu', net, gauges, area, table, modules=mods,
+                         routing_kw=dict(reservoirs='reservoir',
+                                         site_cells=[7])).initialize()
+    a = build()
+    a.run(until=3 * DAY)
+    blob = a.connector('reservoir').save_state()
+    blob['engine'] = {k: v.clone() for k, v in blob['engine'].items()}
+    blob['engine']['n_years'][:] = 2.0
+    del blob['engine']['n_years_dem']
+    b = build()
+    b.connector('reservoir').load_state(blob)
+    eng = b.connector('reservoir').engine
+    assert torch.equal(eng.n_years_dem, eng.n_years)
+    assert bool((eng.n_years == 2.0).all())
+
+
 # ---------------------------------------------------------------------------
 # water quality and temperature
 # ---------------------------------------------------------------------------
