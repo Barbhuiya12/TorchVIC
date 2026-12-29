@@ -225,6 +225,29 @@ def user_run(device, net, gauges, area, table, sites, want, **kw):
 
 
 @pytest.mark.parametrize('device', DEVICES)
+def test_a_large_cumulative_counter_does_not_blur_the_steps_books(device):
+    """A router that has already moved 1e14 m3 through its sites (the end of
+    a long spin-up) books each step's withdrawn and injected water exactly:
+    the connection reconciliation holds with its rounding allowance, and the
+    counters still accumulate."""
+    net, gauges, area, table = network(nt=12)
+    sites, want = [7, 60], [2.0e5, 1.0e8]
+    m, user = user_run(device, net, gauges, area, table, sites, want)
+    m.initialize()
+    rc = m.connector('routing')
+    with torch.no_grad():
+        rc.router.withdrawn += 1.0e14 + 0.1
+        rc.router.injected += 1.0e14 + 0.3
+    rc._tot = rc._totals()
+    w0, i0 = rc.router.withdrawn.clone(), rc.router.injected.clone()
+    m.run()
+    assert all(r['ok'] for r in m.ledger.balances)
+    assert all(r['ok'] for r in m.ledger.coupled)
+    assert float((rc.router.injected - i0).sum()) > 0
+    assert float((rc.router.withdrawn - w0).sum()) > 0
+
+
+@pytest.mark.parametrize('device', DEVICES)
 def test_withdraw_and_inject_services_equal_the_standalone_hooks(device):
     net, gauges, area, table = network(nt=30)
     sites, want = [7, 60], [2.0e5, 1.0e8]
